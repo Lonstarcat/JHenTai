@@ -47,6 +47,7 @@ enum ConfigEnum {
   downloadPageBodyType('downloadPageGalleryType'),
   displayArchiveGroups('displayArchiveGroups'),
   displayGalleryGroups('displayGalleryGroups'),
+  downloadGalleryVersions('downloadGalleryVersions'),
   enableSearchHistoryTranslation('enableSearchHistoryTranslation'),
   tagTranslationServiceLoadingState('TagTranslationServiceLoadingState'),
   tagTranslationServiceTimestamp('TagTranslationServiceTimestamp'),

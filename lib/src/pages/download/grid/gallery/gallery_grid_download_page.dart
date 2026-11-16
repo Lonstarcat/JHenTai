@@ -69,11 +69,9 @@ class GalleryGridDownloadPage extends StatelessWidget
         builder: (_) => DownloadPageMoreMenu(
           inReorderMode: state.inEditMode,
           onToggleReorder: logic.toggleEditMode,
-          hasBatchUpdateTask: () =>
-              batchUpdateFlow.hasSessionFor(DownloadToolbarKind.gallery),
-          batchUpdateTaskChanges: batchUpdateFlow.service,
-          onBatchUpdateTask: () =>
-              batchUpdateFlow.openExisting(DownloadToolbarKind.gallery),
+          onBatchUpdateTask: () => batchUpdateFlow.openExisting(
+              DownloadToolbarKind.gallery,
+              onLocate: (gid) => DownloadPage.locateFrom(context, DownloadToolbarKind.gallery, gid)),
           switchViewIcon: Icons.view_list,
           switchViewLabel: 'switch2ListMode'.tr,
           onSwitchView: () => DownloadPageBodyTypeChangeNotification(

@@ -8,6 +8,14 @@ mixin Scroll2TopPageMixin on Widget {
 
   Scroll2TopStateMixin get scroll2TopState;
 
+  /// Preserve the lower slot so the locator never shifts when this button
+  /// appears or disappears.
+  Widget buildFixedScrollToTopSlot() => SizedBox(
+        width: 56,
+        height: 56,
+        child: Center(child: buildFloatingActionButton()),
+      );
+
   Widget buildFloatingActionButton() {
     return GetBuilder<Scroll2TopLogicMixin>(
       id: scroll2TopLogic.scroll2TopButtonId,

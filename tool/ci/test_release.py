@@ -23,6 +23,63 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.version(root)
 
+    def test_bump_policy_keeps_build_monotonic(self) -> None:
+        cases = {"major": "9.0.0+342", "minor": "8.1.0+342",
+                 "patch": "8.0.19+342", "build": "8.0.18+342"}
+        for kind, expected in cases.items():
+            with self.subTest(kind=kind):
+                self.assertEqual(release.next_version("8.0.18+341", kind, published_build=341), expected)
+        with self.assertRaisesRegex(ValueError, "behind"):
+            release.next_version("8.0.18+341", "patch", published_build=342)
+
+    def test_parser_rejects_noncanonical_or_unsafe_platform_versions(self) -> None:
+        for invalid in ("8.0.18+0", "8.0.18+1000", "8.0.18+0341", "65536.0.0+1",
+                        "8.0.18+341e", "8.0.18+341\nversion: invalid"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                release.parse_version(f"version: {invalid}")
+        with self.assertRaises(ValueError):
+            release.next_version("8.0.18+999", "major")
+
+    def test_release_base_uses_highest_enhanced_build_and_refuses_stale_branch(self) -> None:
+        refs = ("current\trefs/heads/feature/enhanced\n"
+                "old\trefs/tags/v8.0.18+341e\n"
+                "new\trefs/tags/v8.1.0+342e\n"
+                "upstream\trefs/tags/v9.0.0+390")
+        self.assertEqual(release.release_base(refs, "current"), 342)
+        with self.assertRaisesRegex(ValueError, "Local HEAD"):
+            release.release_base(refs, "local-only")
+
+    def test_bumped_sources_sync_the_about_mirror_without_changing_other_fields(self) -> None:
+        pubspec = "name: jhentai\nversion: 8.0.18+341\n"
+        about = "  static const String releaseVersion = '8.0.18+341e';\n"
+        version, new_pubspec, new_about = release.bumped_sources(pubspec, about, "minor", 341)
+        self.assertEqual(version, "8.1.0+342")
+        self.assertEqual(new_pubspec, "name: jhentai\nversion: 8.1.0+342\n")
+        self.assertEqual(new_about, "  static const String releaseVersion = '8.1.0+342e';\n")
+        with self.assertRaisesRegex(ValueError, "About version"):
+            release.bumped_sources(pubspec, new_about, "minor", 341)
+
+    def test_checked_version_matches_the_workspace_about_page(self) -> None:
+        self.assertEqual(release.checked_version(), release.version())
+
+    def test_prepare_dry_run_and_write(self) -> None:
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                pubspec = root / "pubspec.yaml"
+                about = root / release.ABOUT_PATH
+                pubspec.write_bytes(b"version: 8.0.18+341\r\n")
+                about.parent.mkdir(parents=True)
+                about.write_text("static const String releaseVersion = '8.0.18+341e';", encoding="utf-8")
+                refs = "head\trefs/heads/feature/enhanced\nold\trefs/tags/v8.0.18+341e\n"
+                with patch.object(release, "ROOT", root), patch("builtins.print") as output, \
+                     patch.object(release.subprocess, "check_output", side_effect=[release.RELEASE_REF, "", "head", refs]):
+                    release.bump_version("minor", dry_run=dry_run)
+                output.assert_called_once_with("8.1.0+342e")
+                expected = "8.0.18+341" if dry_run else "8.1.0+342"
+                self.assertEqual(pubspec.read_bytes(), f"version: {expected}\r\n".encode())
+                self.assertEqual(release.checked_version(root), expected + "e")
+
     def test_signing_rejects_missing_invalid_or_empty_base64(self) -> None:
         for data in ("", "not-base64!!", base64.b64encode(b"small").decode()):
             with self.assertRaises(ValueError):
@@ -119,10 +176,14 @@ class ReleaseTests(unittest.TestCase):
             app = Path(temp) / "Runner.app"
             app.mkdir()
             info = {"CFBundleIdentifier": release.IDENTITY,
-                    "CFBundleShortVersionString": "8.0.18", "MinimumOSVersion": "15.0"}
+                    "CFBundleShortVersionString": "8.0.18", "CFBundleVersion": "341",
+                    "MinimumOSVersion": "15.0"}
             with patch.object(release, "version", return_value="8.0.18+341e"):
                 (app / "Info.plist").write_bytes(plistlib.dumps(info))
                 self.assertEqual(release.verify_plist(app, "MinimumOSVersion"), info)
+                (app / "Info.plist").write_bytes(plistlib.dumps(dict(info, CFBundleVersion="340")))
+                with self.assertRaisesRegex(ValueError, "build number"):
+                    release.verify_plist(app, "MinimumOSVersion")
                 info["CFBundleIdentifier"] = "invalid.test"
                 (app / "Info.plist").write_bytes(plistlib.dumps(info))
                 with self.assertRaises(ValueError):

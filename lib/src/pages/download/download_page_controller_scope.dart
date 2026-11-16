@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 /// A details-page shortcut can push a second DownloadPage above the main tab;
 /// its scroll positions and temporary item keys must not belong to that tab.
 class DownloadPageControllerScope {
+  T? lookup<T extends GetxController>() => _controllers[T] as T?;
   final Map<Type, GetxController> _controllers = {};
   final List<VoidCallback> _disposers = [];
   bool _disposed = false;

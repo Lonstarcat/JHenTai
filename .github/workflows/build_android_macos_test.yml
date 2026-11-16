@@ -57,12 +57,22 @@ jobs:
       - name: Build release APKs
         run: flutter build apk --release --no-pub -t lib/src/main.dart --target-platform android-arm,android-arm64,android-x64 --split-per-abi
       - name: Verify signature and package identity
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
         run: |
           SDK_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          for apk in build/app/outputs/flutter-apk/*-release.apk; do
+          check_apk() {
+            local apk="build/app/outputs/flutter-apk/app-$1-release.apk"
+            local badging
             "$SDK_TOOLS/apksigner" verify "$apk"
-            "$SDK_TOOLS/aapt" dump badging "$apk" | grep -q "package: name='com.lonstarcat.jhentai'"
-          done
+            badging=$("$SDK_TOOLS/aapt" dump badging "$apk")
+            grep -Fq "package: name='com.lonstarcat.jhentai' versionCode='$((BUILD_NUMBER + $2))' versionName='$VERSION_NAME'" <<<"$badging"
+            grep -Fxq "native-code: '$1'" <<<"$badging"
+          }
+          check_apk armeabi-v7a 1000
+          check_apk arm64-v8a 2000
+          check_apk x86_64 4000
           python3 tool/ci/release.py android
       - name: Remove signing material
         if: always()
@@ -189,22 +199,25 @@ jobs:
       - name: Get app version
         id: version
         shell: pwsh
-        run: |
-          $Version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches.Groups[1].Value.Trim()
-          if ($Version -notmatch '^\d+\.\d+\.\d+\+\d+$') {
-            throw 'Unable to read version from pubspec.yaml'
-          }
-          "value=$Version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+        run: python tool/ci/release.py version
 
       - run: flutter pub get
 
       - name: Build Windows x64 Release
         shell: pwsh
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
         run: |
           flutter build windows --release -t lib/src/main.dart --no-pub
 
           $Destination = 'build\windows\release-package'
           $Source = 'build\windows\x64\runner\Release'
+          $ExpectedVersion = "$env:VERSION_NAME.$env:BUILD_NUMBER"
+          $Info = (Get-Item "$Source\jhentai.exe").VersionInfo
+          if ($Info.FileVersionRaw.ToString() -ne $ExpectedVersion -or $Info.ProductVersionRaw.ToString() -ne $ExpectedVersion) {
+            throw "Windows executable metadata does not match $ExpectedVersion"
+          }
 
           New-Item -Path $Destination -ItemType Directory -Force | Out-Null
           Copy-Item "$Source\*" -Destination $Destination -Recurse -Force
@@ -218,7 +231,7 @@ jobs:
         with:
           # GitHub packages the directory into this single ZIP automatically.
           # Uploading a pre-compressed ZIP here would create a nested archive.
-          name: JHenTai_${{ steps.version.outputs.value }}e_Windows
+          name: JHenTai_${{ steps.version.outputs.value }}_Windows
           path: build/windows/release-package/**
           if-no-files-found: error
           retention-days: 7

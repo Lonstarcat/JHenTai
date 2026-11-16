@@ -8,6 +8,8 @@
 .buildlog/
 .history
 .svn/
+/.claude/
+/CLAUDE.md
 
 # IntelliJ related
 *.iml

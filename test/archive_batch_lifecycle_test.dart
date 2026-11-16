@@ -39,6 +39,19 @@ class LifecycleArchiveService extends ArchiveDownloadService {
 }
 
 void main() {
+  test('unknown archive size is indeterminate only while downloading', () {
+    final service = LifecycleArchiveService()..add(1);
+    final info = service.archiveDownloadInfos[1]!;
+    info.size = 0;
+    info.archiveStatus = ArchiveStatus.downloading;
+    expect(info.transferProgress, isNull);
+    info.archiveStatus = ArchiveStatus.paused;
+    expect(info.transferProgress, 0);
+    info.size = 100;
+    info.speedComputer.downloadedBytes = 25;
+    expect(info.transferProgress, 0.25);
+  });
+
   test(
       'production lifetime keeps slot and bounded retries across waitingIsolate/wakeup until completed',
       () async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../config/ui_config.dart';
+import '../service/download_gallery_versions.dart';
 import '../setting/style_setting.dart';
 import 'eh_gallery_category_tag.dart';
 
@@ -39,6 +40,31 @@ class EHGalleryAiBadge extends StatelessWidget {
         onCover: onCover,
         useThemePrimary: useThemePrimary,
       );
+}
+
+class EHGalleryNewVersionBadge extends StatelessWidget {
+  final bool onCover;
+
+  const EHGalleryNewVersionBadge.inline({super.key}) : onCover = false;
+  const EHGalleryNewVersionBadge.cover({super.key}) : onCover = true;
+
+  @override
+  Widget build(BuildContext context) => _GalleryTagBadge(
+        label: 'galleryNewVersionBadge'.tr,
+        onCover: onCover,
+        useThemePrimary: true,
+      );
+}
+
+Widget _withNewerVersion(int? gid, Widget Function(bool) buildBadges) {
+  if (gid == null) {
+    return buildBadges(false);
+  }
+  return ListenableBuilder(
+    listenable: downloadGalleryVersions,
+    builder: (_, __) =>
+        buildBadges(downloadGalleryVersions.hasNewerVersion(gid)),
+  );
 }
 
 class _GalleryTagBadge extends StatelessWidget {
@@ -128,6 +154,7 @@ class EHDownloadCategoryWithBadges extends StatelessWidget {
   final String category;
   final bool hasAds;
   final bool hasAi;
+  final int? galleryId;
   final double trailingInset;
 
   const EHDownloadCategoryWithBadges({
@@ -135,41 +162,60 @@ class EHDownloadCategoryWithBadges extends StatelessWidget {
     required this.category,
     required this.hasAds,
     required this.hasAi,
+    this.galleryId,
     this.trailingInset = 0,
   });
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        EHGalleryCategoryTag(category: category),
-        Expanded(
-          child: Obx(() {
-            final showAds = styleSetting.showAdsBadge.value;
-            final showAi = styleSetting.showAiBadge.value;
-            final ads = hasAds && showAds;
-            final ai = hasAi && showAi;
-            if (!ads && !ai) {
-              return const SizedBox.shrink();
-            }
-            return Padding(
-              // Keep a fixed category gap and reserve the caller's trailing
-              // clearance only for fitting, without moving right-hand controls.
-              padding: EdgeInsets.only(left: 4, right: trailingInset),
-              child: Align(
-                alignment: Alignment.centerLeft,
+  Widget build(BuildContext context) => _withNewerVersion(
+      galleryId,
+      (newer) => LayoutBuilder(
+            builder: (_, constraints) => Row(children: [
+              ConstrainedBox(
+                // On narrow screens/large text, a long category must not take all
+                // the width and make the "new version" indicator invisible.
+                constraints: BoxConstraints(
+                  maxWidth: newer
+                      ? constraints.maxWidth * 0.65
+                      : constraints.maxWidth,
+                ),
                 child: FittedBox(
                   alignment: Alignment.centerLeft,
                   fit: BoxFit.scaleDown,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (ads) const EHGalleryAdsBadge.inline(),
-                    if (ads && ai) const SizedBox(width: 4),
-                    if (ai) const EHGalleryAiBadge.inline(),
-                  ]),
+                  child: EHGalleryCategoryTag(category: category),
                 ),
               ),
-            );
-          }),
-        ),
-      ]);
+              Expanded(child: Obx(() {
+                final showAds = styleSetting.showAdsBadge.value;
+                final showAi = styleSetting.showAiBadge.value;
+                final ads = hasAds && showAds;
+                final ai = hasAi && showAi;
+                if (!newer && !ads && !ai) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  // Keep a fixed category gap and reserve the caller's trailing
+                  // clearance only for fitting, without moving right-hand controls.
+                  padding: EdgeInsets.only(left: 4, right: trailingInset),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 4,
+                          children: [
+                            if (newer) const EHGalleryNewVersionBadge.inline(),
+                            if (ads) const EHGalleryAdsBadge.inline(),
+                            if (ai) const EHGalleryAiBadge.inline(),
+                          ]),
+                    ),
+                  ),
+                );
+              })),
+            ]),
+          ));
 }
 
 /// A reactive, bottom-left badge column shared by online and local covers.
@@ -179,6 +225,7 @@ class EHGalleryCoverBadges extends StatelessWidget {
   final bool hasAi;
   final bool useThemePrimary;
   final double trailingSpacing;
+  final int? galleryId;
 
   const EHGalleryCoverBadges({
     super.key,
@@ -186,29 +233,34 @@ class EHGalleryCoverBadges extends StatelessWidget {
     required this.hasAi,
     this.useThemePrimary = false,
     this.trailingSpacing = 0,
+    this.galleryId,
   });
 
   @override
-  Widget build(BuildContext context) => Obx(() {
-        final bool showAds = styleSetting.showAdsBadge.value;
-        final bool showAi = styleSetting.showAiBadge.value;
-        final bool ads = hasAds && showAds;
-        final bool ai = hasAi && showAi;
-        if (!ads && !ai) {
-          return const SizedBox.shrink();
-        }
-        return Padding(
-          padding: EdgeInsets.only(right: trailingSpacing),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (ads)
-                EHGalleryAdsBadge.cover(useThemePrimary: useThemePrimary),
-              if (ads && ai) const SizedBox(height: 2),
-              if (ai) EHGalleryAiBadge.cover(useThemePrimary: useThemePrimary),
-            ],
-          ),
-        );
-      });
+  Widget build(BuildContext context) => _withNewerVersion(
+      galleryId,
+      (newer) => Obx(() {
+            final bool showAds = styleSetting.showAdsBadge.value;
+            final bool showAi = styleSetting.showAiBadge.value;
+            final bool ads = hasAds && showAds;
+            final bool ai = hasAi && showAi;
+            if (!newer && !ads && !ai) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: EdgeInsets.only(right: trailingSpacing),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  if (newer) const EHGalleryNewVersionBadge.cover(),
+                  if (ads)
+                    EHGalleryAdsBadge.cover(useThemePrimary: useThemePrimary),
+                  if (ai)
+                    EHGalleryAiBadge.cover(useThemePrimary: useThemePrimary),
+                ],
+              ),
+            );
+          }));
 }

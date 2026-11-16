@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../model/download_batch_update.dart';
 import '../model/gallery_detail.dart';
+import '../model/gallery_image.dart';
 import '../model/gallery_url.dart';
 import '../model/download_multi_select_toolbar.dart';
 import 'batch_update_background_bridge.dart';
@@ -20,6 +21,10 @@ abstract class BatchUpdateBackend {
   Future<UpdateSubmissionResult> submit(
       BatchUpdateItem item, CancelToken cancel);
   Future<void> runArchive(int gid);
+  GalleryImage? sourceCover(BatchUpdateSource source) => null;
+  bool targetCompleted(BatchUpdateItem item) => false;
+  bool canDeleteOld(BatchUpdateItem item) => false;
+  Future<bool> deleteOld(BatchUpdateItem item) async => false;
 }
 
 /// Session lifetime is independent of the download page/controller. Only the
@@ -28,14 +33,19 @@ class DownloadBatchUpdateService extends ChangeNotifier {
   final BatchUpdateBackend backend;
   final Future<void> Function(Duration) sleep;
   final ValueNotifier<BatchUpdateBackgroundSnapshot?>? backgroundProgress;
+  final void Function(int older, int newer)? onNewerVersion;
   int _sessionId = 0;
   DownloadBatchUpdateService(this.backend,
-      {Future<void> Function(Duration)? sleep, this.backgroundProgress})
+      {Future<void> Function(Duration)? sleep,
+      this.backgroundProgress,
+      this.onNewerVersion})
       : sleep = sleep ?? Future<void>.delayed;
   BatchUpdatePhase phase = BatchUpdatePhase.idle;
   List<BatchUpdateItem> items = [];
   CancelToken _cancel = CancelToken();
   bool _executing = false;
+  bool _deletingOld = false;
+  final Set<BatchUpdateItem> _deletedOld = {};
   String? currentTitle;
   int current = 0;
   int total = 0;
@@ -44,11 +54,40 @@ class DownloadBatchUpdateService extends ChangeNotifier {
   DownloadToolbarKind? get sessionKind => items.firstOrNull?.source.kind;
   bool hasSessionFor(DownloadToolbarKind kind) =>
       phase != BatchUpdatePhase.idle && sessionKind == kind;
+  bool oldDeleted(BatchUpdateItem item) => _deletedOld.contains(item);
+  bool get deletingOld => _deletingOld;
+
+  bool canDeleteOld(BatchUpdateItem item) =>
+      !_deletingOld &&
+      (phase == BatchUpdatePhase.finished || phase == BatchUpdatePhase.cancelled) &&
+      items.contains(item) &&
+      item.status == BatchUpdateItemStatus.submitted &&
+      !oldDeleted(item) &&
+      backend.canDeleteOld(item);
+
+  Future<bool> deleteOld(BatchUpdateItem item) async {
+    if (!canDeleteOld(item)) {
+      return false;
+    }
+    _deletingOld = true;
+    // Do not publish as a batch progress change.
+    super.notifyListeners();
+    try {
+      final deleted = await backend.deleteOld(item);
+      if (deleted) {
+        _deletedOld.add(item);
+      }
+      return deleted;
+    } finally {
+      _deletingOld = false;
+      super.notifyListeners();
+    }
+  }
   int count(BatchUpdateItemStatus status) =>
       items.where((item) => item.status == status).length;
   int get stoppedCount => items
       .where((item) =>
-          item.status == BatchUpdateItemStatus.submitted && item.reason != null)
+          item.status == BatchUpdateItemStatus.submitted && item.reason != null && !backend.targetCompleted(item))
       .length;
   int get selectedCount => items
       .where((item) =>
@@ -112,12 +151,13 @@ class DownloadBatchUpdateService extends ChangeNotifier {
   }
 
   Future<void> check(List<BatchUpdateSource> sources) async {
-    if (active) {
+    if (active || deletingOld) {
       throw StateError('batchUpdateAlreadyRunning');
     }
     _executing = true;
     _cancel = CancelToken();
     _sessionId++;
+    _deletedOld.clear();
     backend.beginSession();
     phase = BatchUpdatePhase.checking;
     items = sources.map(BatchUpdateItem.new).toList();
@@ -160,6 +200,8 @@ class DownloadBatchUpdateService extends ChangeNotifier {
             continue;
           }
           item.target = detail;
+          // Discovery is independent of duplicate detection, quotes and submit.
+          onNewerVersion?.call(oldUrl.gid, detail.galleryUrl.gid);
           if (backend.exists(item.source, detail.galleryUrl.gid) ||
               targets.contains(detail.galleryUrl.gid)) {
             item.status = BatchUpdateItemStatus.existing;

@@ -304,7 +304,7 @@ class EHSpiderParser {
       torrentCount: RegExp(r'\d+').firstMatch(document.querySelector('#gd5')?.children[2].querySelector('a')?.text ?? '')?.group(0) ?? '0',
       torrentPageUrl: document.querySelector('#gd5')?.children[2].querySelector('a')?.attributes['onclick']?.split('\'')[1] ?? '',
       archivePageUrl: document.querySelector('#gd5')?.children[1].querySelector('a')?.attributes['onclick']?.split('\'')[1] ?? '',
-      parentGalleryUrl: GalleryUrl.tryParse(document.querySelector('#gdd > table > tbody > tr:nth-child(1) > .gdt2 > a')?.attributes['href'] ?? ''),
+      parentGalleryUrl: detailPageDocument2ParentGalleryUrl(document),
       childrenGalleries: _detailPageDocument2ChildrenGalleries(document),
       comments: _parseGalleryDetailsComments(document.querySelectorAll('#cdiv > .c1')),
       thumbnails: _detailPageDocument2Thumbnails(document),
@@ -1401,6 +1401,15 @@ class EHSpiderParser {
     } else {
       return int.parse(count.split(' ')[0]);
     }
+  }
+
+  static GalleryUrl? detailPageDocument2ParentGalleryUrl(Document document) {
+    for (final row in document.querySelectorAll('#gdd > table > tbody > tr')) {
+      if (row.querySelector('.gdt1')?.text.trim() == 'Parent:') {
+        return GalleryUrl.tryParse(row.querySelector('.gdt2 > a')?.attributes['href'] ?? '');
+      }
+    }
+    return null;
   }
 
   static List<({GalleryUrl galleryUrl, String title, String updateTime})> _detailPageDocument2ChildrenGalleries(Document document) {

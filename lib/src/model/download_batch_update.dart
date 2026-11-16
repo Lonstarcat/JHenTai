@@ -37,6 +37,7 @@ class BatchUpdateSource {
   final String group;
   final bool original;
   final int parseSource;
+  final String? insertTime;
   const BatchUpdateSource(
       {required this.kind,
       required this.gid,
@@ -44,7 +45,8 @@ class BatchUpdateSource {
       required this.galleryUrl,
       required this.group,
       required this.original,
-      this.parseSource = 0});
+      this.parseSource = 0,
+      this.insertTime});
 }
 
 class ArchiveUpdateQuote {
@@ -71,5 +73,6 @@ class BatchUpdateItem {
   ArchiveUpdateQuote? quote;
   String? reason;
   bool selected = false;
+  String? registeredTargetInsertTime;
   BatchUpdateItem(this.source);
 }

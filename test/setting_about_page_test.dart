@@ -16,7 +16,10 @@ void main() {
     expect(AppIdentity.releaseVersion, '${version}e');
   });
 
-  for (final build in ['341', '1341', '2341', '4341']) {
+  final versionParts = AppIdentity.releaseVersion.replaceFirst(RegExp(r'e$'), '').split('+');
+  final baseBuild = int.parse(versionParts[1]);
+  for (final offset in [0, 1000, 2000, 4000]) {
+    final build = '${baseBuild + offset}';
     testWidgets(
         'About shows enhanced release, attribution and repo order ($build)',
         (tester) async {
@@ -25,7 +28,7 @@ void main() {
       PackageInfo.setMockInitialValues(
         appName: 'JHenTai',
         packageName: AppIdentity.packageName,
-        version: '8.0.18',
+        version: versionParts[0],
         buildNumber: build,
         buildSignature: '',
       );
@@ -35,7 +38,7 @@ void main() {
         home: const SettingAboutPage(),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('8.0.18+341e'), findsOneWidget);
+      expect(find.text(AppIdentity.releaseVersion), findsOneWidget);
       expect(find.text('酱天小禽兽(JTMonster)\nLonstarcat'), findsOneWidget);
       expect(find.text('上游仓库'), findsOneWidget);
       expect(find.text('Github'), findsOneWidget);

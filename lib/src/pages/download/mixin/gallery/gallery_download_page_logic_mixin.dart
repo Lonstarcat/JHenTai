@@ -403,12 +403,12 @@ mixin GalleryDownloadPageLogicMixin on GetxController
     }
   }
 
-  Future<void> handleBatchUpdate() async {
+  Future<void> handleBatchUpdate({Future<bool> Function(int gid)? onLocate}) async {
     final items = multiSelectDownloadPageState.selectedGids.map((gid) => downloadService.galleryDownloadInfos[gid])
       .whereType<GalleryDownloadInfo>().map((item) => BatchUpdateSource(
         kind: DownloadToolbarKind.gallery, gid: item.gid, title: item.title, galleryUrl: item.galleryUrl,
-        group: item.group, original: item.downloadOriginalImage)).toList();
-    await batchUpdateFlow.open(items, DownloadToolbarKind.gallery);
+        group: item.group, original: item.downloadOriginalImage, insertTime: item.insertTime)).toList();
+    await batchUpdateFlow.open(items, DownloadToolbarKind.gallery, onLocate: onLocate);
   }
 
   Future<void> handleMultiChangeGroup() async {

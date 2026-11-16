@@ -1,19 +1,18 @@
-/// v7.7.7
-int compareVersion(String a, String b) {
-  List<String> numberA = a.replaceFirst('v', '').split('.');
-  List<String> numberB = b.replaceFirst('v', '').split('.');
+final _releaseVersion = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)(?:\+(\d+)e?)?$');
 
-  if (numberA.length != numberB.length) {
-    return 0;
+/// Compares the numeric APP version, then BUILD, ignoring the fork suffix.
+int compareVersion(String a, String b) {
+  final left = _releaseVersion.firstMatch(a);
+  final right = _releaseVersion.firstMatch(b);
+
+  if (left == null || right == null) {
+    throw const FormatException('Invalid release version');
   }
 
-  for (int i = 0; i < numberA.length; i++) {
-    int a = int.parse(numberA[i]);
-    int b = int.parse(numberB[i]);
-    if (a > b) {
-      return 1;
-    } else if (a < b) {
-      return -1;
+  for (var i = 1; i <= 4; i++) {
+    final order = int.parse(left[i] ?? '0').compareTo(int.parse(right[i] ?? '0'));
+    if (order != 0) {
+      return order;
     }
   }
 

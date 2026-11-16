@@ -226,6 +226,7 @@ mixin GridBasePage on StatelessWidget implements Scroll2TopPageMixin {
   Widget buildGroupInnerImage(GalleryImage image) {
     return EHImage.autoLayout(
       galleryImage: image,
+      enableFadeIn: !state.inEditMode,
       fit: BoxFit.cover,
       borderRadius: BorderRadius.circular(8),
       maxBytes: 2 * 1024 * 1024,
@@ -237,6 +238,7 @@ mixin GridBasePage on StatelessWidget implements Scroll2TopPageMixin {
       galleryImage: image,
       fit: BoxFit.cover,
       forceFadeIn: true,
+      enableFadeIn: !state.inEditMode,
       borderRadius: BorderRadius.circular(12),
       maxBytes: 2 * 1024 * 1024,
     );
@@ -329,95 +331,112 @@ class GridGallery extends StatelessWidget {
       bottom: 4,
       left: 4,
       right: 4,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          EHGalleryCoverBadges(hasAds: hasAds, hasAi: hasAi, trailingSpacing: 4),
-          // Reserve the left badges' width; long super-resolution status wraps.
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 2,
-              children: [
-                if (parseFromBot)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    margin: const EdgeInsets.only(right: 4),
-                    decoration: BoxDecoration(
-                      color: UIConfig.backGroundColor(context),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                          color: UIConfig.onBackGroundColor(context)),
-                    ),
-                    child: const Icon(Icons.smart_toy_outlined,
-                        size: UIConfig.downloadPageBotIconSize),
-                  ),
-                if (gid != null && superResolutionType != null)
-                  GetBuilder<SuperResolutionService>(
-                    id: '${SuperResolutionService.superResolutionId}::$gid',
-                    builder: (_) {
-                      SuperResolutionInfo? superResolutionInfo =
-                          superResolutionService.get(
-                              gid!, superResolutionType!);
-                      return superResolutionInfo == null
-                          ? const SizedBox()
-                          : Container(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 2),
-                              margin: const EdgeInsets.only(right: 4),
-                              decoration: BoxDecoration(
-                                color: UIConfig.backGroundColor(context),
-                                borderRadius: superResolutionInfo.status ==
-                                        SuperResolutionStatus.success
-                                    ? null
-                                    : BorderRadius.circular(4),
-                                border: Border.all(
-                                    color: UIConfig.onBackGroundColor(context)),
-                                shape: superResolutionInfo.status ==
-                                        SuperResolutionStatus.success
-                                    ? BoxShape.circle
-                                    : BoxShape.rectangle,
-                              ),
-                              child: Text(
-                                superResolutionInfo.status ==
-                                        SuperResolutionStatus.paused
-                                    ? 'AI'
-                                    : superResolutionInfo.status ==
-                                            SuperResolutionStatus.success
-                                        ? 'AI'
-                                        : 'AI(${superResolutionInfo.imageStatuses.fold<int>(0, (previousValue, element) => previousValue + (element == SuperResolutionStatus.success ? 1 : 0))}/${superResolutionInfo.imageStatuses.length})',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  color: UIConfig.onBackGroundColor(context),
-                                  decoration: superResolutionInfo.status ==
-                                          SuperResolutionStatus.paused
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                ),
-                              ),
-                            );
-                    },
-                  ),
-                if (isOriginal)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: UIConfig.backGroundColor(context),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                          color: UIConfig.onBackGroundColor(context)),
-                    ),
-                    child: Text('original'.tr,
-                        style: TextStyle(
-                            fontSize: 9,
-                            color: UIConfig.onBackGroundColor(context))),
-                  ),
-              ],
+      child: LayoutBuilder(
+        builder: (context, constraints) =>
+            _buildChipRow(context, constraints.maxWidth / 2),
+      ),
+    );
+  }
+
+  Widget _buildChipRow(BuildContext context, double badgeMaxWidth) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: badgeMaxWidth),
+          child: FittedBox(
+            alignment: Alignment.bottomLeft,
+            fit: BoxFit.scaleDown,
+            child: EHGalleryCoverBadges(
+              galleryId: gid,
+              hasAds: hasAds,
+              hasAi: hasAi,
+              trailingSpacing: 4,
             ),
           ),
-        ],
-      ),
+        ),
+        // Reserve the left badges' width; long super-resolution status wraps.
+        Expanded(
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 2,
+            children: [
+              if (parseFromBot)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  margin: const EdgeInsets.only(right: 4),
+                  decoration: BoxDecoration(
+                    color: UIConfig.backGroundColor(context),
+                    borderRadius: BorderRadius.circular(4),
+                    border:
+                        Border.all(color: UIConfig.onBackGroundColor(context)),
+                  ),
+                  child: const Icon(Icons.smart_toy_outlined,
+                      size: UIConfig.downloadPageBotIconSize),
+                ),
+              if (gid != null && superResolutionType != null)
+                GetBuilder<SuperResolutionService>(
+                  id: '${SuperResolutionService.superResolutionId}::$gid',
+                  builder: (_) {
+                    SuperResolutionInfo? superResolutionInfo =
+                        superResolutionService.get(gid!, superResolutionType!);
+                    return superResolutionInfo == null
+                        ? const SizedBox()
+                        : Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            margin: const EdgeInsets.only(right: 4),
+                            decoration: BoxDecoration(
+                              color: UIConfig.backGroundColor(context),
+                              borderRadius: superResolutionInfo.status ==
+                                      SuperResolutionStatus.success
+                                  ? null
+                                  : BorderRadius.circular(4),
+                              border: Border.all(
+                                  color: UIConfig.onBackGroundColor(context)),
+                              shape: superResolutionInfo.status ==
+                                      SuperResolutionStatus.success
+                                  ? BoxShape.circle
+                                  : BoxShape.rectangle,
+                            ),
+                            child: Text(
+                              superResolutionInfo.status ==
+                                      SuperResolutionStatus.paused
+                                  ? 'AI'
+                                  : superResolutionInfo.status ==
+                                          SuperResolutionStatus.success
+                                      ? 'AI'
+                                      : 'AI(${superResolutionInfo.imageStatuses.fold<int>(0, (previousValue, element) => previousValue + (element == SuperResolutionStatus.success ? 1 : 0))}/${superResolutionInfo.imageStatuses.length})',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: UIConfig.onBackGroundColor(context),
+                                decoration: superResolutionInfo.status ==
+                                        SuperResolutionStatus.paused
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          );
+                  },
+                ),
+              if (isOriginal)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  decoration: BoxDecoration(
+                    color: UIConfig.backGroundColor(context),
+                    borderRadius: BorderRadius.circular(4),
+                    border:
+                        Border.all(color: UIConfig.onBackGroundColor(context)),
+                  ),
+                  child: Text('original'.tr,
+                      style: TextStyle(
+                          fontSize: 9,
+                          color: UIConfig.onBackGroundColor(context))),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

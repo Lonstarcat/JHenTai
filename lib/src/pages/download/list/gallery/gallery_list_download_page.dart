@@ -96,11 +96,9 @@ class GalleryListDownloadPage extends StatelessWidget
           builder: (_) => DownloadPageMoreMenu(
             inReorderMode: state.inEditMode,
             onToggleReorder: logic.toggleEditMode,
-            hasBatchUpdateTask: () =>
-                batchUpdateFlow.hasSessionFor(DownloadToolbarKind.gallery),
-            batchUpdateTaskChanges: batchUpdateFlow.service,
-            onBatchUpdateTask: () =>
-                batchUpdateFlow.openExisting(DownloadToolbarKind.gallery),
+            onBatchUpdateTask: () => batchUpdateFlow.openExisting(
+                DownloadToolbarKind.gallery,
+                onLocate: (gid) => DownloadPage.locateFrom(context, DownloadToolbarKind.gallery, gid)),
             switchViewIcon: Icons.grid_view,
             switchViewLabel: 'switch2GridMode'.tr,
             onSwitchView: () => DownloadPageBodyTypeChangeNotification(
@@ -309,6 +307,7 @@ class GalleryListDownloadPage extends StatelessWidget
 
           return EHImage(
             galleryImage: image!,
+            enableFadeIn: !state.inEditMode,
             containerWidth: UIConfig.downloadPageCoverWidth,
             containerHeight: UIConfig.downloadPageCoverHeight,
             borderRadius:
@@ -392,6 +391,7 @@ class GalleryListDownloadPage extends StatelessWidget
       children: [
         Expanded(
             child: EHDownloadCategoryWithBadges(
+          galleryId: gallery.gid,
           category: gallery.category,
           hasAds: GalleryBadgeUtil.hasAdsInString(gallery.tags),
           hasAi: GalleryBadgeUtil.hasAiInString(gallery.tags),

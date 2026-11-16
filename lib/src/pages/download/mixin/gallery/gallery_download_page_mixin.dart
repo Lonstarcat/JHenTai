@@ -4,6 +4,7 @@ import 'package:jhentai/src/pages/download/mixin/basic/multi_select/multi_select
 import 'package:jhentai/src/pages/download/mixin/gallery/gallery_download_page_state_mixin.dart';
 import 'package:jhentai/src/service/gallery_download/gallery_download_service.dart';
 import 'package:jhentai/src/model/download_multi_select_toolbar.dart';
+import '../../download_base_page.dart';
 
 import '../../../../mixin/scroll_to_top_logic_mixin.dart';
 import '../../../../mixin/scroll_to_top_page_mixin.dart';
@@ -52,7 +53,7 @@ mixin GalleryDownloadPageMixin on StatelessWidget
             );
           },
         ),
-        buildFloatingActionButton(),
+        buildFixedScrollToTopSlot(),
       ],
     );
   }
@@ -61,14 +62,15 @@ mixin GalleryDownloadPageMixin on StatelessWidget
   DownloadToolbarKind get toolbarKind => DownloadToolbarKind.gallery;
 
   @override
-  Map<DownloadToolbarAction, VoidCallback> buildToolbarCallbacks() => {
+  Map<DownloadToolbarAction, VoidCallback> buildToolbarCallbacks(BuildContext context) => {
         DownloadToolbarAction.selectAll: galleryDownloadPageLogic.selectAllItem,
         DownloadToolbarAction.resume:
             galleryDownloadPageLogic.handleMultiResumeTasks,
         DownloadToolbarAction.pause:
             galleryDownloadPageLogic.handleMultiPauseTasks,
         DownloadToolbarAction.batchUpdate:
-            galleryDownloadPageLogic.handleBatchUpdate,
+            () => galleryDownloadPageLogic.handleBatchUpdate(
+                onLocate: (gid) => DownloadPage.locateFrom(context, DownloadToolbarKind.gallery, gid)),
         DownloadToolbarAction.favorite:
             galleryDownloadPageLogic.handleMultiFavoriteItems,
         DownloadToolbarAction.changeGroup:

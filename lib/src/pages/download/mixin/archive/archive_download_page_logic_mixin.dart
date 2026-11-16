@@ -373,12 +373,12 @@ mixin ArchiveDownloadPageLogicMixin on GetxController
     }
   }
 
-  Future<void> handleBatchUpdate() async {
+  Future<void> handleBatchUpdate({Future<bool> Function(int gid)? onLocate}) async {
     final selected = Set<int>.of(multiSelectDownloadPageState.selectedGids);
     final items = archiveDownloadService.archives.where((item) => selected.contains(item.gid)).map((item) => BatchUpdateSource(
       kind: DownloadToolbarKind.archive, gid: item.gid, title: item.title, galleryUrl: item.galleryUrl,
-      group: item.groupName, original: item.isOriginal, parseSource: item.parseSource)).toList();
-    await batchUpdateFlow.open(items, DownloadToolbarKind.archive);
+        group: item.groupName, original: item.isOriginal, parseSource: item.parseSource, insertTime: item.insertTime)).toList();
+    await batchUpdateFlow.open(items, DownloadToolbarKind.archive, onLocate: onLocate);
   }
 
   Future<void> handleMultiChangeGroup() async {

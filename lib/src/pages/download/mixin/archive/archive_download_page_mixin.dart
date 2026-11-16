@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:jhentai/src/pages/download/mixin/basic/multi_select/multi_select_download_page_mixin.dart';
 import 'package:jhentai/src/service/archive_download_service.dart';
 import 'package:jhentai/src/model/download_multi_select_toolbar.dart';
+import '../../download_base_page.dart';
 
 import '../../../../mixin/scroll_to_top_logic_mixin.dart';
 import '../../../../mixin/scroll_to_top_page_mixin.dart';
@@ -53,7 +54,7 @@ mixin ArchiveDownloadPageMixin on StatelessWidget
             );
           },
         ),
-        buildFloatingActionButton(),
+        buildFixedScrollToTopSlot(),
       ],
     );
   }
@@ -70,14 +71,15 @@ mixin ArchiveDownloadPageMixin on StatelessWidget
   DownloadToolbarKind get toolbarKind => DownloadToolbarKind.archive;
 
   @override
-  Map<DownloadToolbarAction, VoidCallback> buildToolbarCallbacks() => {
+  Map<DownloadToolbarAction, VoidCallback> buildToolbarCallbacks(BuildContext context) => {
         DownloadToolbarAction.selectAll: archiveDownloadPageLogic.selectAllItem,
         DownloadToolbarAction.resume:
             archiveDownloadPageLogic.handleMultiResumeTasks,
         DownloadToolbarAction.pause:
             archiveDownloadPageLogic.handleMultiPauseTasks,
         DownloadToolbarAction.batchUpdate:
-            archiveDownloadPageLogic.handleBatchUpdate,
+            () => archiveDownloadPageLogic.handleBatchUpdate(
+                onLocate: (gid) => DownloadPage.locateFrom(context, DownloadToolbarKind.archive, gid)),
         DownloadToolbarAction.favorite:
             archiveDownloadPageLogic.handleMultiFavoriteItems,
         DownloadToolbarAction.changeGroup:

@@ -23,6 +23,7 @@ import 'package:jhentai/src/model/gallery_url.dart';
 import 'package:jhentai/src/model/read_page_info.dart';
 import 'package:jhentai/src/network/eh_request.dart';
 import 'package:jhentai/src/pages/download/download_base_page.dart';
+import 'package:jhentai/src/service/download_gallery_versions.dart';
 import 'package:jhentai/src/service/read_progress_service.dart';
 import 'package:jhentai/src/service/super_resolution_service.dart';
 import 'package:jhentai/src/setting/download_setting.dart';
@@ -1166,6 +1167,9 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
         state.galleryUrl = firstLink;
         state.gallery?.galleryUrl = firstLink;
         state.galleryDetails?.galleryUrl = firstLink;
+        if (detailPageInfo.galleryDetails.galleryUrl.gid == firstLink.gid) {
+          unawaited(downloadGalleryVersions.observeDetail(detailPageInfo.galleryDetails));
+        }
         return detailPageInfo;
       } on EHSiteException catch (e) {
         log.trace('Can\'t find gallery, firstLink: $firstLink, reason: ${e.message}');
@@ -1183,6 +1187,9 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
       state.galleryUrl = secondLink;
       state.gallery?.galleryUrl = secondLink;
       state.galleryDetails?.galleryUrl = secondLink;
+      if (detailPageInfo.galleryDetails.galleryUrl.gid == secondLink.gid) {
+        unawaited(downloadGalleryVersions.observeDetail(detailPageInfo.galleryDetails));
+      }
       return detailPageInfo;
     } on EHSiteException catch (e) {
       log.trace('Can\'t find gallery, secondLink: $secondLink, reason: ${e.message}');

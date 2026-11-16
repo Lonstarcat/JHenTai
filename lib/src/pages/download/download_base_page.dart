@@ -25,10 +25,20 @@ import 'list/archive/archive_list_download_page.dart';
 import 'list/archive/archive_list_download_page_logic.dart';
 import 'list/gallery/gallery_list_download_page.dart';
 import 'list/gallery/gallery_list_download_page_logic.dart';
+import 'mixin/archive/archive_download_page_logic_mixin.dart';
+import 'mixin/gallery/gallery_download_page_logic_mixin.dart';
 import 'list/local/local_gallery_list_page.dart';
 
 class DownloadPage extends StatefulWidget {
   const DownloadPage({Key? key}) : super(key: key);
+
+  /// Locate only in the page that opened the dialog, not an offstage instance.
+  static Future<bool> locateFrom(BuildContext context, DownloadToolbarKind kind, int gid) async {
+    if (!context.mounted) {
+      return false;
+    }
+    return await context.findAncestorStateOfType<_DownloadPageState>()?._locate(kind, gid) ?? false;
+  }
 
   @override
   State<DownloadPage> createState() => _DownloadPageState();
@@ -124,9 +134,34 @@ class _DownloadPageState extends State<DownloadPage> {
       }
       _pendingBatchUpdate = null;
       // Viewing a notification is never authority to check, submit or pay.
-      unawaited(batchUpdateFlow.openExisting(kind));
+      unawaited(batchUpdateFlow.openExisting(kind, onLocate: (gid) => _locate(kind, gid)));
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<bool> _locate(DownloadToolbarKind kind, int gid) async {
+    final type = kind == DownloadToolbarKind.archive ? DownloadPageGalleryType.archive : DownloadPageGalleryType.download;
+    if (galleryType != type) {
+      exitAllDownloadReorderModes();
+      setState(() => galleryType = type);
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || galleryType != type) {
+      return false;
+    }
+    final list = bodyType == DownloadPageBodyType.list;
+    if (kind == DownloadToolbarKind.archive) {
+      final ArchiveDownloadPageLogicMixin? logic = list
+          ? _controllers.lookup<ArchiveListDownloadPageLogic>()
+          : _controllers.lookup<ArchiveGridDownloadPageLogic>();
+      logic?.exitSelectMode();
+      return await logic?.locateDownloadTask(gid, context) ?? false;
+    }
+    final GalleryDownloadPageLogicMixin? logic = list
+        ? _controllers.lookup<GalleryListDownloadPageLogic>()
+        : _controllers.lookup<GalleryGridDownloadPageLogic>();
+    logic?.exitSelectMode();
+    return await logic?.locateDownloadTask(gid, context) ?? false;
   }
 
   @override

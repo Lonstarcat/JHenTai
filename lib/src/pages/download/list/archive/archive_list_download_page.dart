@@ -91,11 +91,9 @@ class ArchiveListDownloadPage extends StatelessWidget
           builder: (_) => DownloadPageMoreMenu(
             inReorderMode: state.inEditMode,
             onToggleReorder: logic.toggleEditMode,
-            hasBatchUpdateTask: () =>
-                batchUpdateFlow.hasSessionFor(DownloadToolbarKind.archive),
-            batchUpdateTaskChanges: batchUpdateFlow.service,
-            onBatchUpdateTask: () =>
-                batchUpdateFlow.openExisting(DownloadToolbarKind.archive),
+            onBatchUpdateTask: () => batchUpdateFlow.openExisting(
+                DownloadToolbarKind.archive,
+                onLocate: (gid) => DownloadPage.locateFrom(context, DownloadToolbarKind.archive, gid)),
             switchViewIcon: Icons.grid_view,
             switchViewLabel: 'switch2GridMode'.tr,
             onSwitchView: () => DownloadPageBodyTypeChangeNotification(
@@ -283,6 +281,7 @@ class ArchiveListDownloadPage extends StatelessWidget
       ),
       child: EHImage(
         galleryImage: GalleryImage(url: archive.coverUrl),
+        enableFadeIn: !state.inEditMode,
         containerWidth: UIConfig.downloadPageCoverWidth,
         containerHeight: UIConfig.downloadPageCoverHeight,
         borderRadius:
@@ -365,6 +364,7 @@ class ArchiveListDownloadPage extends StatelessWidget
       children: [
         Expanded(
             child: EHDownloadCategoryWithBadges(
+          galleryId: archive.gid,
           category: archive.category,
           hasAds: GalleryBadgeUtil.hasAdsInString(archive.tags),
           hasAi: GalleryBadgeUtil.hasAiInString(archive.tags),
@@ -554,7 +554,7 @@ class ArchiveListDownloadPage extends StatelessWidget
                   GetBuilder<ArchiveDownloadService>(
                     id: '${ArchiveDownloadService.archiveSpeedComputerId}::${archive.gid}::${archive.isOriginal}',
                     builder: (_) => Text(
-                      '${byte2String(archiveDownloadInfo.speedComputer.downloadedBytes.toDouble())}/${byte2String(archiveDownloadInfo.size.toDouble())}',
+                      '${byte2String(archiveDownloadInfo.speedComputer.downloadedBytes.toDouble())}/${archiveDownloadInfo.size > 0 ? byte2String(archiveDownloadInfo.size.toDouble()) : '—'}',
                       style: TextStyle(
                           fontSize: UIConfig.downloadPageCardTextSize,
                           color: UIConfig.downloadPageCardTextColor(context)),
@@ -578,8 +578,7 @@ class ArchiveListDownloadPage extends StatelessWidget
                 child: GetBuilder<ArchiveDownloadService>(
                   id: '${ArchiveDownloadService.archiveSpeedComputerId}::${archive.gid}::${archive.isOriginal}',
                   builder: (_) => LinearProgressIndicator(
-                    value: archiveDownloadInfo.speedComputer.downloadedBytes /
-                        archiveDownloadInfo.size,
+                    value: archiveDownloadInfo.transferProgress,
                     color: archiveDownloadInfo.archiveStatus.code <=
                             ArchiveStatus.paused.code
                         ? UIConfig.downloadPageProgressPausedIndicatorColor(

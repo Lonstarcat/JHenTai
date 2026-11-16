@@ -70,7 +70,7 @@ class DownloadPageMoreMenu extends StatelessWidget {
 
   bool _enabled(DownloadPageAction action) => switch (action) {
         DownloadPageAction.batchUpdateTask =>
-          onBatchUpdateTask != null && hasBatchUpdateTask?.call() == true,
+          onBatchUpdateTask != null && (hasBatchUpdateTask?.call() ?? true),
         DownloadPageAction.reorder => onToggleReorder != null,
         _ => true,
       };
@@ -116,8 +116,7 @@ class DownloadPageMoreMenu extends StatelessWidget {
                 action: DownloadPageAction.batchUpdateTask,
                 icon: Icons.update,
                 label: 'batchUpdateTask'.tr,
-                enabled: onBatchUpdateTask != null &&
-                    hasBatchUpdateTask?.call() == true,
+                enabled: _enabled(DownloadPageAction.batchUpdateTask),
               ),
             )
           else

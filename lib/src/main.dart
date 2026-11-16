@@ -15,6 +15,7 @@ import 'package:jhentai/src/service/archive_download_service.dart';
 import 'package:jhentai/src/service/built_in_blocked_user_service.dart';
 import 'package:jhentai/src/service/background_task_service.dart';
 import 'package:jhentai/src/service/cloud_service.dart';
+import 'package:jhentai/src/service/download_gallery_versions.dart';
 import 'package:jhentai/src/service/frame_rate_service.dart';
 import 'package:jhentai/src/service/gallery_download/gallery_download_service.dart';
 import 'package:jhentai/src/service/history_service.dart';
@@ -73,6 +74,7 @@ List<JHLifeCircleBean> lifeCircleBeans = [
   isolateService,
   localBlockRuleService,
   localConfigService,
+  downloadGalleryVersions,
   readProgressService,
   log,
   pathService,

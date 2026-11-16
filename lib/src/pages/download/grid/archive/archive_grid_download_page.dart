@@ -62,11 +62,9 @@ class ArchiveGridDownloadPage extends StatelessWidget
         builder: (_) => DownloadPageMoreMenu(
           inReorderMode: state.inEditMode,
           onToggleReorder: logic.toggleEditMode,
-          hasBatchUpdateTask: () =>
-              batchUpdateFlow.hasSessionFor(DownloadToolbarKind.archive),
-          batchUpdateTaskChanges: batchUpdateFlow.service,
-          onBatchUpdateTask: () =>
-              batchUpdateFlow.openExisting(DownloadToolbarKind.archive),
+          onBatchUpdateTask: () => batchUpdateFlow.openExisting(
+              DownloadToolbarKind.archive,
+              onLocate: (gid) => DownloadPage.locateFrom(context, DownloadToolbarKind.archive, gid)),
           switchViewIcon: Icons.view_list,
           switchViewLabel: 'switch2ListMode'.tr,
           onSwitchView: () => DownloadPageBodyTypeChangeNotification(
@@ -244,8 +242,7 @@ class ArchiveGridDownloadPage extends StatelessWidget
             minHeight: UIConfig.downloadPageGridViewCircularProgressSize,
           ),
           child: CircularProgressIndicator(
-            value: archiveDownloadInfo.speedComputer.downloadedBytes /
-                archiveDownloadInfo.size,
+            value: archiveDownloadInfo.transferProgress,
             color: UIConfig.downloadPageGridProgressColor,
             backgroundColor: UIConfig.downloadPageGridProgressBackGroundColor,
           ),
@@ -260,7 +257,7 @@ class ArchiveGridDownloadPage extends StatelessWidget
       child: GetBuilder<ArchiveDownloadService>(
         id: '${ArchiveDownloadService.archiveSpeedComputerId}::${archive.gid}::${archive.isOriginal}',
         builder: (_) => Text(
-          '${byte2String(archiveDownloadInfo.speedComputer.downloadedBytes.toDouble())} / ${byte2String(archiveDownloadInfo.size.toDouble())}',
+          '${byte2String(archiveDownloadInfo.speedComputer.downloadedBytes.toDouble())} / ${archiveDownloadInfo.size > 0 ? byte2String(archiveDownloadInfo.size.toDouble()) : '—'}',
           style: const TextStyle(
               fontSize: UIConfig.downloadPageGridViewInfoTextSize,
               color: UIConfig.downloadPageGridTextColor),

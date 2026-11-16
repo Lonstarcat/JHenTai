@@ -20,7 +20,6 @@ import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/utils/convert_util.dart';
 import 'package:jhentai/src/utils/eh_spider_parser.dart';
 import 'package:jhentai/src/utils/snack_util.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:retry/retry.dart';
@@ -69,14 +68,17 @@ class ScheduleService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBea
 
     String url = AppIdentity.releasesApi;
     String latestVersion;
+    const currentVersion = 'v${AppIdentity.releaseVersion}';
 
     try {
       latestVersion = (await retry(
         () => ehRequest.get(url: url, parser: EHSpiderParser.githubReleasePage2LatestVersion),
         maxAttempts: 3,
       ))
-          .trim()
-          .split('+')[0];
+          .trim();
+      if (compareVersion(currentVersion, latestVersion) >= 0) {
+        return;
+      }
     } on Exception catch (_) {
       log.info('check update failed');
       return;
@@ -87,13 +89,7 @@ class ScheduleService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBea
       return;
     }
 
-    PackageInfo packageInfo = await PackageInfo.fromPlatform();
-    String currentVersion = 'v${packageInfo.version}'.trim();
-    log.info('Latest version:[$latestVersion], current version: [$currentVersion], current build: [${packageInfo.buildNumber}]');
-
-    if (compareVersion(currentVersion, latestVersion) >= 0) {
-      return;
-    }
+    log.info('Latest version:[$latestVersion], current version: [$currentVersion]');
 
     SchedulerBinding.instance.addPostFrameCallback((_) {
       Get.dialog(UpdateDialog(currentVersion: currentVersion, latestVersion: latestVersion));

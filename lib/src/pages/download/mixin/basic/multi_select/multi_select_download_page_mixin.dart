@@ -24,13 +24,13 @@ mixin MultiSelectDownloadPageMixin on StatelessWidget {
         show: multiSelectDownloadPageState.inMultiSelectMode,
         axis: Axis.vertical,
         child: BottomAppBar(
-          child: Obx(() => DownloadMultiSelectToolbar(
+          child: Builder(builder: (context) => Obx(() => DownloadMultiSelectToolbar(
                 config: styleSetting.toolbarConfig(toolbarKind).value,
                 hasSelection:
                     multiSelectDownloadPageState.selectedGids.isNotEmpty,
-                callbacks: buildToolbarCallbacks(),
+                callbacks: buildToolbarCallbacks(context),
                 onClose: multiSelectDownloadPageLogic.exitSelectMode,
-              )),
+              ))),
         ),
       )),
     );
@@ -38,5 +38,5 @@ mixin MultiSelectDownloadPageMixin on StatelessWidget {
 
   DownloadToolbarKind get toolbarKind;
 
-  Map<DownloadToolbarAction, VoidCallback> buildToolbarCallbacks();
+  Map<DownloadToolbarAction, VoidCallback> buildToolbarCallbacks(BuildContext context);
 }

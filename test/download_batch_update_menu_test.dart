@@ -10,6 +10,45 @@ import 'package:jhentai/src/widget/download_batch_update_dialog.dart';
 import 'batch_update_fakes.dart';
 
 void main() {
+  testWidgets(
+      'task entry opens a read-only archive empty state during a gallery session',
+      (tester) async {
+    Get.testMode = true;
+    addTearDown(Get.reset);
+    final backend = FakeBatchBackend()
+      ..details.addAll({1: testDetail(1, next: 11), 11: testDetail(11)});
+    final service = DownloadBatchUpdateService(backend);
+    await service.check([testSource(1)]);
+    final flow = BatchUpdateFlow(service: service);
+    await tester.pumpWidget(GetMaterialApp(
+      locale: const Locale('en', 'US'),
+      translations: LocaleText(),
+      home: Scaffold(
+        body: DownloadPageMoreMenu(
+          switchViewIcon: Icons.view_list,
+          switchViewLabel: 'List',
+          onSwitchView: () {},
+          onMultiSelect: () {},
+          onResumeAll: () {},
+          onPauseAll: () {},
+          onSearch: () {},
+          onBatchUpdateTask: () =>
+              flow.openExisting(DownloadToolbarKind.archive),
+        ),
+      ),
+    ));
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View update task'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No archive update tasks yet'), findsOneWidget);
+    expect(find.text('New 11'), findsNothing);
+    expect(backend.reads, [1, 11]);
+    expect(backend.submissions, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+
   for (final locale in [
     const Locale('zh', 'CN'),
     const Locale('en', 'US'),

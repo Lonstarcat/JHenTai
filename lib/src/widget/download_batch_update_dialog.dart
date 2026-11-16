@@ -5,7 +5,11 @@ import '../model/download_multi_select_toolbar.dart';
 import '../service/download_batch_update_service.dart';
 import '../utils/batch_update_display.dart';
 import '../utils/byte_util.dart';
+import '../utils/notifier_util.dart';
 import 'batch_update_statistics.dart';
+import 'eh_image.dart';
+
+typedef BatchUpdateLocator = Future<bool> Function(int gid);
 
 String batchUpdateStatusKey(BatchUpdateItemStatus status) => switch (status) {
       BatchUpdateItemStatus.skipped => 'batchUpdateSkipped',
@@ -29,13 +33,33 @@ String batchUpdateSummary(DownloadBatchUpdateService service) =>
 class DownloadBatchUpdateDialog extends StatelessWidget {
   final DownloadBatchUpdateService service;
   final VoidCallback onSubmit;
+  final DownloadToolbarKind? kind;
+  final BatchUpdateLocator? onLocate;
   const DownloadBatchUpdateDialog(
-      {super.key, required this.service, required this.onSubmit});
+      {super.key,
+      required this.service,
+      required this.onSubmit,
+      this.kind,
+      this.onLocate});
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: service,
       builder: (context, _) {
+        if (kind != null && !service.hasSessionFor(kind!)) {
+          return AlertDialog(
+            title: Text('batchUpdateTask'.tr),
+            content: Text((kind == DownloadToolbarKind.archive
+                    ? 'batchUpdateIdleArchive'
+                    : 'batchUpdateIdleGallery')
+                .tr),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text('batchUpdateClose'.tr)),
+            ],
+          );
+        }
         final review = service.phase == BatchUpdatePhase.review;
         final busy = service.phase == BatchUpdatePhase.checking ||
             service.phase == BatchUpdatePhase.submitting;
@@ -63,35 +87,95 @@ class DownloadBatchUpdateDialog extends StatelessWidget {
                           const SizedBox(height: 8),
                         ],
                         Expanded(
-                            child: ListView.builder(
-                          key: const ValueKey('batch-update-list'),
-                          itemCount: visible.length,
-                          itemBuilder: (context, index) {
-                            final item = visible[index];
-                            final quote = item.quote;
-                            return CheckboxListTile(
-                              key: ValueKey('batch-update-${item.source.gid}'),
-                              contentPadding: EdgeInsets.zero,
-                              value: item.selected,
-                              onChanged: review &&
-                                      item.status ==
-                                          BatchUpdateItemStatus.available
-                                  ? (value) => service.select(item, value!)
-                                  : null,
-                              title: Text(item.target?.japaneseTitle ??
-                                  item.target?.rawTitle ??
-                                  item.source.title),
-                              subtitle: Text([
-                                '${item.source.gid} → ${item.target!.galleryUrl.gid} · ${batchUpdateStatusKey(item.status).tr}',
-                                if (quote != null)
-                                  '${item.source.parseSource == 1 ? 'archiveBotShort'.tr : 'official'.tr} · ${item.source.original ? 'original'.tr : 'resample'.tr} · ${byte2String(quote.sizeBytes.toDouble())} · ${quote.cost}',
-                                if (item.reason != null) item.reason!.tr,
-                              ].join('\n')),
-                              isThreeLine: quote != null || item.reason != null,
-                              controlAffinity: ListTileControlAffinity.leading,
-                            );
-                          },
-                        )),
+                            child: visible.isEmpty && !busy
+                                ? Center(
+                                    child: Text(
+                                        'batchUpdateNoVisibleResults'.tr,
+                                        textAlign: TextAlign.center))
+                                : ListView.builder(
+                                    key: const ValueKey('batch-update-list'),
+                                    itemCount: visible.length,
+                                    itemBuilder: (context, index) {
+                                      final item = visible[index];
+                                      final quote = item.quote;
+                                      final canDelete =
+                                          service.canDeleteOld(item);
+                                      final deleted = service.oldDeleted(item);
+                                      final complete =
+                                          service.backend.targetCompleted(item);
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              _buildCover(context, item),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                  child: CheckboxListTile(
+                                                key: ValueKey(
+                                                    'batch-update-${item.source.gid}'),
+                                                contentPadding: EdgeInsets.zero,
+                                                dense: true,
+                                                value: item.selected,
+                                                onChanged: review &&
+                                                        item.status ==
+                                                            BatchUpdateItemStatus
+                                                                .available
+                                                    ? (value) => service.select(
+                                                        item, value!)
+                                                    : null,
+                                                title: Text(
+                                                  item.target?.japaneseTitle ??
+                                                      item.target?.rawTitle ??
+                                                      item.source.title,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                controlAffinity:
+                                                    ListTileControlAffinity
+                                                        .leading,
+                                              )),
+                                            ],
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                                top: 4, bottom: 8),
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: Text(
+                                                  [
+                                                    '${item.source.gid} → ${item.target!.galleryUrl.gid} · ${complete ? 'downloaded'.tr : batchUpdateStatusKey(item.status).tr}',
+                                                    if (quote != null)
+                                                      '${item.source.parseSource == 1 ? 'archiveBotShort'.tr : 'official'.tr} · ${item.source.original ? 'original'.tr : 'resample'.tr} · ${byte2String(quote.sizeBytes.toDouble())} · ${quote.cost}',
+                                                    if (item.reason != null &&
+                                                        !complete)
+                                                      item.reason!.tr,
+                                                  ].join('\n'),
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall),
+                                            ),
+                                          ),
+                                          if (canDelete)
+                                            TextButton.icon(
+                                              key: ValueKey(
+                                                  'batch-update-delete-${item.source.gid}'),
+                                              onPressed: () =>
+                                                  _confirmDelete(context, item),
+                                              icon: const Icon(
+                                                  Icons.delete_outline),
+                                              label: Text(
+                                                  'batchUpdateDeleteOld'.tr),
+                                            )
+                                          else if (deleted)
+                                            Text('batchUpdateOldDeleted'.tr),
+                                        ],
+                                      );
+                                    },
+                                  )),
                         const Divider(),
                         // A bounded footer stays above actions without squeezing narrow
                         // screens into overflow; long translated statistics can scroll.
@@ -174,7 +258,9 @@ class DownloadBatchUpdateDialog extends StatelessWidget {
                   onPressed: service.cancel,
                   child: Text('batchUpdateStopPending'.tr)),
             TextButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: service.deletingOld
+                    ? null
+                    : () => Navigator.of(context).pop(),
                 child:
                     Text(busy ? 'batchUpdateHide'.tr : 'batchUpdateClose'.tr)),
             if (review)
@@ -184,6 +270,97 @@ class DownloadBatchUpdateDialog extends StatelessWidget {
           ],
         );
       });
+
+  Widget _buildCover(BuildContext context, BatchUpdateItem item) {
+    final image = service.backend.sourceCover(item.source);
+    final newGid = item.target?.galleryUrl.gid;
+    final gid = newGid != null && service.backend.exists(item.source, newGid)
+        ? newGid
+        : service.backend.exists(item.source, item.source.gid)
+            ? item.source.gid
+            : null;
+    final cover = SizedBox(
+      width: 44,
+      height: 61,
+      child: image == null
+          ? const Center(child: Icon(Icons.image_outlined))
+          : EHImage(
+              key: ValueKey('batch-cover-${item.source.gid}'),
+              galleryImage: image,
+              containerWidth: 44,
+              containerHeight: 61,
+              borderRadius: BorderRadius.circular(4),
+              fit: BoxFit.cover,
+              enableFadeIn: false,
+              failedWidgetBuilder: (_) =>
+                  const Center(child: Icon(Icons.image_outlined)),
+              maxBytes: 2 * 1024 * 1024,
+            ),
+    );
+    final locate = onLocate;
+    if (locate == null || gid == null) {
+      return cover;
+    }
+    return Tooltip(
+      message: 'batchUpdateLocate'.tr,
+      child: InkWell(
+        key: ValueKey('batch-update-locate-${item.source.gid}'),
+        onTap: () async {
+          Navigator.of(context).pop();
+          if (!await locate(gid)) {
+            showNotifier(
+                'batchUpdateLocateUnavailable'.tr, NotificationLevel.warning);
+          }
+        },
+        child: cover,
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(
+      BuildContext context, BatchUpdateItem item) async {
+    if (!service.canDeleteOld(item)) {
+      return;
+    }
+    final target = item.target!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('batchUpdateDeleteOld'.tr),
+        content: SingleChildScrollView(
+          child: Text('${'batchUpdateDeleteOldWarning'.tr}\n\n'
+              '${'delete'.tr}: ${item.source.title} (${item.source.gid})\n'
+              '${'batchUpdateKeepNew'.tr}: ${target.japaneseTitle ?? target.rawTitle} (${target.galleryUrl.gid})'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text('cancel'.tr)),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('delete'.tr),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+    try {
+      if (await service.deleteOld(item)) {
+        showNotifier('batchUpdateOldDeleted'.tr, NotificationLevel.success);
+        return;
+      }
+    } catch (_) {
+      // Keep filesystem details out of the notification.
+    }
+    showNotifier(
+        'batchUpdateDeleteOldUnavailable'.tr, NotificationLevel.warning);
+  }
 
   Future<void> _showFailures(BuildContext context) {
     // Retain this batch if a new one starts while its details remain open.

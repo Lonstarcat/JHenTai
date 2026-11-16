@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import '../model/download_batch_update.dart';
 import '../model/download_multi_select_toolbar.dart';
 import '../service/download_batch_update_backend.dart';
 import '../service/download_batch_update_service.dart';
+import '../service/archive_download_service.dart';
+import '../service/gallery_download/gallery_download_service.dart';
 import '../setting/user_setting.dart';
 import '../widget/download_batch_update_dialog.dart';
 import '../widget/eh_alert_dialog.dart';
@@ -19,17 +22,17 @@ class BatchUpdateFlow {
   bool hasSessionFor(DownloadToolbarKind kind) => service.hasSessionFor(kind);
 
   /// Viewing a retained session never starts checks, purchases or new tasks.
-  Future<void> openExisting(DownloadToolbarKind kind) async {
-    if (!hasSessionFor(kind)) {
+  Future<void> openExisting(DownloadToolbarKind kind,
+          {BatchUpdateLocator? onLocate}) =>
+      _showCurrentSession(kind, onLocate);
+
+  Future<void> open(List<BatchUpdateSource> sources, DownloadToolbarKind kind,
+      {BatchUpdateLocator? onLocate}) async {
+    if (_dialogOpen || service.deletingOld) {
       return;
     }
-    await _showCurrentSession();
-  }
-
-  Future<void> open(
-      List<BatchUpdateSource> sources, DownloadToolbarKind kind) async {
-    if (_dialogOpen) {
-      return;
+    if (sources.isEmpty) {
+      return openExisting(kind, onLocate: onLocate);
     }
     if (!service.active) {
       if (!userSetting.hasLoggedIn()) {
@@ -54,32 +57,48 @@ class BatchUpdateFlow {
         _dialogOpen = false;
       }
     }
-    await _showCurrentSession();
+    await _showCurrentSession(kind, onLocate);
   }
 
-  Future<void> _showCurrentSession() async {
+  Future<void> _showCurrentSession(
+      DownloadToolbarKind kind, BatchUpdateLocator? onLocate) async {
     if (_dialogOpen) {
       return;
     }
     _dialogOpen = true;
     try {
-      await Get.dialog<void>(
-          DownloadBatchUpdateDialog(
-              service: service,
-              onSubmit: () {
-                unawaited(service.submit().then((_) {
-                  showNotifier(
-                      batchUpdateSummary(service),
-                      service.count(BatchUpdateItemStatus.failed) > 0 ||
-                              service.stoppedCount > 0
-                          ? NotificationLevel.warning
-                          : NotificationLevel.success);
-                }, onError: (Object error, StackTrace stack) {
-                  showNotifier(
-                      'batchUpdateSubmitFailed'.tr, NotificationLevel.error);
-                }));
-              }),
-          barrierDismissible: false);
+      DownloadBatchUpdateDialog buildDialog() => DownloadBatchUpdateDialog(
+          service: service,
+          kind: kind,
+          onLocate: onLocate,
+          onSubmit: () {
+            unawaited(service.submit().then((_) {
+              showNotifier(
+                  batchUpdateSummary(service),
+                  service.count(BatchUpdateItemStatus.failed) > 0 ||
+                          service.stoppedCount > 0
+                      ? NotificationLevel.warning
+                      : NotificationLevel.success);
+            }, onError: (Object error, StackTrace stack) {
+              showNotifier(
+                  'batchUpdateSubmitFailed'.tr, NotificationLevel.error);
+            }));
+          });
+      Widget presentation = buildDialog();
+      // Download completion happens after registration, outside the batch
+      // service. Observe the live queue so buttons become available in-place.
+      if (service.backend is DownloadBatchUpdateBackend) {
+        presentation = kind == DownloadToolbarKind.gallery
+            ? GetBuilder<GalleryDownloadService>(
+                id: galleryDownloadService.activeDownloadTaskChangedId,
+                builder: (_) => buildDialog(),
+              )
+            : GetBuilder<ArchiveDownloadService>(
+                id: ArchiveDownloadService.activeDownloadTaskChangedId,
+                builder: (_) => buildDialog(),
+              );
+      }
+      await Get.dialog<void>(presentation, barrierDismissible: false);
     } finally {
       _dialogOpen = false;
     }

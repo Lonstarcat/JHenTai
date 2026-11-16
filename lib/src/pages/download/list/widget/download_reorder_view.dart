@@ -240,6 +240,25 @@ class _DownloadReorderViewState<T> extends State<DownloadReorderView<T>> {
     }
   }
 
+  void _commitGroups(List<String> groups, int from, int to) {
+    // Flutter resets its proxy and gap in the same turn as this callback.
+    // Render the committed order in that frame, not the pre-drag snapshot.
+    if (_groupMode) {
+      setState(() => _dragGroups = reorderDownloadList(groups, from, to));
+    }
+    widget.onReorderGroups(List.of(groups), from, to);
+  }
+
+  void _commitItems(String group, List<T> items, int from, int to) {
+    if (!_dropInsideGroup || (_pointerPosition != null && !_insideGroup(_pointerPosition!))) {
+      return;
+    }
+    if (_dragItems case final snapshot?) {
+      setState(() => snapshot[group] = reorderDownloadList(items, from, to));
+    }
+    widget.onReorderItems(group, List.of(items), from, to);
+  }
+
   Widget _header(BuildContext context, String group, int index) => DownloadReorderGroupTile(
         index: index,
         groupName: group,
@@ -279,7 +298,7 @@ class _DownloadReorderViewState<T> extends State<DownloadReorderView<T>> {
                 onReorderStart: (_) {
                   _dragStarted = true;
                 },
-                onReorderItem: (from, to) => widget.onReorderGroups(List.of(groups), from, to),
+                onReorderItem: (from, to) => _commitGroups(groups, from, to),
                 onReorderEnd: _dragEnd,
                 proxyDecorator: _proxy,
                 itemBuilder: (context, index) => KeyedSubtree(
@@ -304,12 +323,7 @@ class _DownloadReorderViewState<T> extends State<DownloadReorderView<T>> {
                       });
                     },
                     onReorderEnd: _dragEnd,
-                    onReorderItem: (from, to) {
-                      // Drop uses pointer-up coordinates with the latest scroll offset.
-                      if (_dropInsideGroup && (_pointerPosition == null || _insideGroup(_pointerPosition!))) {
-                        widget.onReorderItems(groups[index], List.of(items[groups[index]]!), from, to);
-                      }
-                    },
+                    onReorderItem: (from, to) => _commitItems(groups[index], items[groups[index]]!, from, to),
                     itemBuilder: (context, row) {
                       final item = items[groups[index]]![row];
                       return DownloadReorderItem(

@@ -41,6 +41,7 @@ class EHImage extends StatefulWidget {
   final bool clearMemoryCacheWhenDispose;
   final List<BoxShadow>? shadows;
   final bool forceFadeIn;
+  final bool enableFadeIn;
   final int? maxBytes;
 
   final LoadingProgressWidgetBuilder? loadingProgressWidgetBuilder;
@@ -71,6 +72,7 @@ class EHImage extends StatefulWidget {
     this.clearMemoryCacheWhenDispose = false,
     this.shadows,
     this.forceFadeIn = false,
+    this.enableFadeIn = true,
     this.maxBytes,
     this.disableAnimation = false,
     this.animateOnlyWhenVisible = false,
@@ -96,6 +98,7 @@ class EHImage extends StatefulWidget {
     this.clearMemoryCacheWhenDispose = false,
     this.shadows,
     this.forceFadeIn = false,
+    this.enableFadeIn = true,
     this.maxBytes,
     this.disableAnimation = false,
     this.animateOnlyWhenVisible = false,
@@ -251,7 +254,7 @@ class _EHImageState extends State<EHImage> {
               ),
             );
 
-            return widget.forceFadeIn || !state.wasSynchronouslyLoaded ? child.fadeIn() : child;
+            return widget.enableFadeIn && (widget.forceFadeIn || !state.wasSynchronouslyLoaded) ? child.fadeIn() : child;
         }
       },
     );
@@ -309,14 +312,13 @@ class _EHImageState extends State<EHImage> {
               child = ExtendedImageSlidePageHandler(child: child, extendedImageSlidePageState: state.slidePageState);
             }
 
-            return FadeIn(
-              child: Center(
-                child: Container(
-                  decoration: BoxDecoration(boxShadow: widget.shadows, borderRadius: widget.borderRadius),
-                  child: child,
-                ),
+            child = Center(
+              child: Container(
+                decoration: BoxDecoration(boxShadow: widget.shadows, borderRadius: widget.borderRadius),
+                child: child,
               ),
             );
+            return widget.enableFadeIn ? FadeIn(child: child) : child;
         }
       },
       filterQuality: FilterQuality.medium,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:jhentai/src/utils/gallery_badge_util.dart';
-import 'package:jhentai/src/widget/eh_gallery_ads_badge.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/database/database.dart';
 import 'package:jhentai/src/extension/widget_extension.dart';
@@ -21,6 +20,7 @@ import '../../utils/date_util.dart';
 import '../../utils/route_util.dart';
 import '../details/details_page_logic.dart';
 import 'download_search_logic.dart';
+import 'widget/download_search_result_badges.dart';
 import 'widget/download_search_rules_hint.dart';
 
 class DownloadSearchPage extends StatelessWidget {
@@ -170,37 +170,26 @@ class DownloadSearchPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildGalleryTitle(gallery),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _buildGalleryUploader(gallery, context),
-                        ],
+                      _buildUploaderAndDate(
+                        _buildGalleryUploader(gallery, context),
+                        _buildGalleryPublishTime(gallery, context),
                       ),
                       const SizedBox(height: 4),
                       Expanded(child: buildTags(context, gallery.tags)),
                       const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          EHGalleryCategoryWithAds(
-                            category: gallery.category,
-                            hasAds: GalleryBadgeUtil.hasAdsInTags(gallery.tags),
-                            hasAi: GalleryBadgeUtil.hasAiInTags(gallery.tags),
-                          ),
-                          const Expanded(child: SizedBox()),
-                          _buildGalleryIsOriginal(context, gallery),
-                          const SizedBox(width: 6),
-                          _buildGallerySuperResolutionLabel(context, gallery),
-                          const SizedBox(width: 6),
-                          _buildGalleryPublishTime(gallery, context),
-                        ],
+                      DownloadSearchResultBadges(
+                        gid: gallery.gid,
+                        category: gallery.category,
+                        hasAds: GalleryBadgeUtil.hasAdsInTags(gallery.tags),
+                        hasAi: GalleryBadgeUtil.hasAiInTags(gallery.tags),
+                        original: _buildGalleryIsOriginal(context, gallery),
+                        superResolution: _buildGallerySuperResolutionLabel(context, gallery),
                       ),
                       const SizedBox(height: 4),
                       Row(
                         children: [
                           const SizedBox(width: 2),
-                          _buildGalleryGroup(groupName, context),
-                          const Expanded(child: SizedBox()),
+                          Expanded(child: _buildGalleryGroup(groupName, context)),
                           _buildGalleryDownloadProgressText(downloadProgress, context),
                         ],
                       ),
@@ -217,9 +206,19 @@ class DownloadSearchPage extends StatelessWidget {
     ).paddingOnly(left: 4, right: 16);
   }
 
+  Widget _buildUploaderAndDate(Widget uploader, Widget date) => Row(
+        children: [
+          Expanded(child: uploader),
+          const SizedBox(width: 6),
+          Flexible(flex: 2, child: date),
+        ],
+      );
+
   Text _buildGalleryPublishTime(GallerySearchVO gallery, BuildContext context) {
     return Text(
       DateUtil.transformUtc2LocalTimeString(gallery.publishTime),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: UIConfig.galleryCardTextSize,
         color: UIConfig.galleryCardTextColor(context),
@@ -278,6 +277,8 @@ class DownloadSearchPage extends StatelessWidget {
 
     return Text(
       gallery.uploader!,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: UIConfig.galleryCardTextSize, color: UIConfig.galleryCardTextColor(context)),
     );
   }
@@ -394,6 +395,8 @@ class DownloadSearchPage extends StatelessWidget {
   Widget _buildGalleryGroup(String? groupName, BuildContext context) {
     return Text(
       '${'gallery'.tr} > $groupName',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: UIConfig.downloadPageCardTextSize, color: UIConfig.downloadPageCardTextColor(context)),
     );
   }
@@ -421,30 +424,24 @@ class DownloadSearchPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildArchiveTitle(archive),
-                      _buildArchiveUploader(archive, context),
+                      _buildUploaderAndDate(
+                        _buildArchiveUploader(archive, context),
+                        _buildArchivePublishTime(context, archive),
+                      ),
                       Expanded(child: buildTags(context, archive.tags)),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          EHGalleryCategoryWithAds(
-                            category: archive.category,
-                            hasAds: GalleryBadgeUtil.hasAdsInTags(archive.tags),
-                            hasAi: GalleryBadgeUtil.hasAiInTags(archive.tags),
-                          ),
-                          const Expanded(child: SizedBox()),
-                          _buildArchiveIsOriginal(context, archive),
-                          const SizedBox(width: 6),
-                          _buildArchiveSuperResolutionLabel(context, archive),
-                          const SizedBox(width: 6),
-                          _buildArchivePublishTime(context, archive),
-                        ],
+                      DownloadSearchResultBadges(
+                        gid: archive.gid,
+                        category: archive.category,
+                        hasAds: GalleryBadgeUtil.hasAdsInTags(archive.tags),
+                        hasAi: GalleryBadgeUtil.hasAiInTags(archive.tags),
+                        original: _buildArchiveIsOriginal(context, archive),
+                        superResolution: _buildArchiveSuperResolutionLabel(context, archive),
                       ),
                       const SizedBox(height: 4),
                       Row(
                         children: [
                           const SizedBox(width: 2),
-                          _buildArchiveGroup(groupName, context),
-                          const Expanded(child: SizedBox()),
+                          Expanded(child: _buildArchiveGroup(groupName, context)),
                           _buildArchiveDownloadProgressText(archive, archiveDownloadInfo, context),
                         ],
                       ),
@@ -496,6 +493,8 @@ class DownloadSearchPage extends StatelessWidget {
 
     return Text(
       archive.uploader!,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: UIConfig.galleryCardTextSize, color: UIConfig.galleryCardTextColor(context)),
     );
   }
@@ -556,6 +555,8 @@ class DownloadSearchPage extends StatelessWidget {
   Widget _buildArchivePublishTime(BuildContext context, ArchiveSearchVO archive) {
     return Text(
       DateUtil.transformUtc2LocalTimeString(archive.publishTime),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: UIConfig.downloadPageCardTextSize, color: UIConfig.downloadPageCardTextColor(context)),
     );
   }
@@ -563,6 +564,8 @@ class DownloadSearchPage extends StatelessWidget {
   Widget _buildArchiveGroup(String? groupName, BuildContext context) {
     return Text(
       '${'archive'.tr} > $groupName',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: UIConfig.downloadPageCardTextSize, color: UIConfig.downloadPageCardTextColor(context)),
     );
   }
