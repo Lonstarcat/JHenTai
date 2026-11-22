@@ -31,6 +31,7 @@ import '../../download_base_page.dart';
 import '../../mixin/archive/archive_download_page_mixin.dart';
 import '../../mixin/basic/multi_select/multi_select_download_page_mixin.dart';
 import '../../widget/download_page_more_menu.dart';
+import '../../../../widget/gallery_read_progress_indicator.dart';
 import '../widget/download_reorder_view.dart';
 import 'archive_list_download_page_logic.dart';
 import 'archive_list_download_page_state.dart';
@@ -508,6 +509,7 @@ class ArchiveListDownloadPage extends StatelessWidget
       id: '${ArchiveDownloadService.archiveStatusId}::${archive.gid}',
       builder: (_) {
         return GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () => archiveDownloadInfo.archiveStatus == ArchiveStatus.paused
               ? archiveDownloadService.resumeDownloadArchive(archive.gid)
               : archiveDownloadService.pauseDownloadArchive(archive.gid),
@@ -549,6 +551,11 @@ class ArchiveListDownloadPage extends StatelessWidget
                     ),
                   ),
                 const Expanded(child: SizedBox()),
+                GalleryReadProgressIndicator(
+                  gid: archive.gid,
+                  pageCount: archive.pageCount,
+                  padding: const EdgeInsets.only(right: 8),
+                ),
                 if (archiveDownloadInfo.archiveStatus.code <=
                     ArchiveStatus.downloading.code)
                   GetBuilder<ArchiveDownloadService>(

@@ -103,6 +103,7 @@ class zh_TW {
       'connectionTimeoutHint': '建立網路連線超時',
       'receiveDataTimeoutHint': '接收網路資料超時',
       'archiveError': '下載歸檔錯誤',
+      'archiveResumeBlocked': '無法安全續傳，已保留斷點。可繼續重試，或選擇重新下載。',
       'archiveUnlockTimeout': '歸檔準備逾時，任務已暫停，請稍後重試。',
       'archiveUnlockUnexpectedPage': '無法識別歸檔回應，任務已暫停，請檢查官方歸檔頁面。',
       'archiveUnlockLoginRequired': '登入已失效，請重新登入後重試歸檔。',

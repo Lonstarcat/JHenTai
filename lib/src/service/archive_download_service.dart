@@ -393,7 +393,9 @@ class ArchiveDownloadService extends GetxController
         archives.map((a) => a.gid).map(resumeDownloadArchive).toList());
   }
 
-  Future<void> resumeDownloadArchive(int gid) async {
+  Future<void> resumeDownloadArchive(int gid) => _resumeDownloadArchive(gid);
+
+  Future<void> _resumeDownloadArchive(int gid, {bool restartFromZero = false}) async {
     ArchiveDownloadedData? archive =
         archives.firstWhereOrNull((archive) => archive.gid == gid);
     if (archive != null) {
@@ -402,6 +404,7 @@ class ArchiveDownloadService extends GetxController
       if (archiveDownloadInfo.archiveStatus != ArchiveStatus.paused) {
         return;
       }
+      archiveDownloadInfo.restartTransfer = restartFromZero;
 
       log.info(
           'Resume archive: ${archive.title}, original: ${archive.isOriginal}');
@@ -944,6 +947,7 @@ class ArchiveDownloadService extends GetxController
     return ArchiveTransfer(
       url: url,
       savePath: computePackingFileDownloadPath(archive),
+      checkpointScope: '${archive.gid}:${archive.isOriginal}:${info.parseSource}',
       isolateCount:
           downloadSetting.archiveDownloadIsolateCount.value.clamp(1, 10),
       proxyConfig: ehRequest.currentProxyConfig(),
@@ -1432,7 +1436,9 @@ class ArchiveDownloadService extends GetxController
       ..resetDownloadedBytes(task.currentBytes)
       ..start();
     try {
-      await task.start();
+      final restartFromZero = info.restartTransfer;
+      info.restartTransfer = false;
+      await task.start(restartFromZero: restartFromZero);
     } on CancelException {
       return;
     } on ArchiveTransferException catch (e) {
@@ -1440,6 +1446,23 @@ class ArchiveDownloadService extends GetxController
         return;
       }
       log.download('Archive transfer failed (${archive.gid}): ${e.message}');
+      if (e.resumeBlocked) {
+        await pauseDownloadArchive(archive.gid);
+        if (identical(archiveDownloadInfos[archive.gid], info) && info.archiveStatus == ArchiveStatus.paused) {
+          showNotifier(
+            'archiveResumeBlocked'.tr,
+            NotificationLevel.warning,
+            title: 'archiveError'.tr,
+            actionLabel: 'reDownload'.tr,
+            action: () {
+              if (identical(archiveDownloadInfos[archive.gid], info)) {
+                unawaited(_resumeDownloadArchive(archive.gid, restartFromZero: true));
+              }
+            },
+          );
+        }
+        return;
+      }
       snack('archiveError'.tr, e.statusCode == 429 ? '429Hints'.tr : e.message,
           isShort: true);
       // An expired/invalid URL needs an explicit user action. Never
@@ -1695,6 +1718,15 @@ class ArchiveDownloadService extends GetxController
 
   Future<void> _deleteArchiveInDisk(ArchiveDownloadedData archive) async {
     await _deletePackingFileInDisk(archive);
+    final parseSource = archiveDownloadInfos[archive.gid]?.parseSource ?? archive.parseSource;
+    try {
+      await ArchiveTransfer.discardSequentialCheckpoint(
+        computePackingFileDownloadPath(archive),
+        '${archive.gid}:${archive.isOriginal}:$parseSource',
+      );
+    } on FileSystemException catch (error) {
+      log.warning('Archive checkpoint cleanup failed: ${error.runtimeType}');
+    }
 
     Directory directory = Directory(computeArchiveUnpackingPath(archive));
     if (directory.existsSync()) {
@@ -1713,6 +1745,7 @@ class ArchiveDownloadService extends GetxController
 }
 
 class ArchiveDownloadInfo {
+  bool restartTransfer = false;
   /// Archive true size is different from which displayed in detail page
   int size;
 

@@ -97,14 +97,14 @@ void main() {
     expect(feed['apps'][0]['bundleIdentifier'], AppIdentity.packageName);
     expect(feed['apps'][0]['versions'], isEmpty);
   });
-  test('push workflow builds all platforms and does not publish tags', () {
+  test('enhanced workflow can build all platforms without a tag trigger', () {
     final workflow = source('.github/workflows/build_android_macos_test.yml');
     expect(
         RegExp(r'^  ([a-zA-Z0-9_-]+):$', multiLine: true)
             .allMatches(workflow.substring(workflow.indexOf('jobs:')))
             .map((m) => m.group(1))
             .toList(),
-        ['android', 'apple', 'linux', 'windows']);
+        ['release_plan', 'android', 'apple', 'linux', 'windows', 'release_draft']);
     expect(workflow, contains('target: [macOS, iOS]'));
     expect(workflow,
         contains('--target-platform android-arm,android-arm64,android-x64'));

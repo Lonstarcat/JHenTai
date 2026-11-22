@@ -4,7 +4,7 @@ abstract final class AppIdentity {
   static const String packageName = 'com.lonstarcat.jhentai';
   /// Human-facing release name, not Android's ABI-prefixed versionCode.
   /// The About-page test checks this against pubspec.yaml to prevent drift.
-  static const String releaseVersion = '8.1.0+342e';
+  static const String releaseVersion = '8.1.0+343e';
   static const String upstreamRepository = 'https://github.com/jiangtian616/JHenTai';
   static const String repository = 'https://github.com/Lonstarcat/JHenTai';
   static const String releasesPage = '$repository/releases';

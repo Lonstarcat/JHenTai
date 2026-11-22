@@ -143,6 +143,7 @@ class ArchiveGridDownloadPage extends StatelessWidget
     return GridGallery(
       key: state.navigationItemKeys[archive.gid],
       title: archive.title,
+      pageCount: archive.pageCount,
       widget: GetBuilder<ArchiveGridDownloadPageLogic>(
         global: false,
         init: logic,

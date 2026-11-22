@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:jhentai/src/widget/eh_gallery_ads_badge.dart';
+import 'package:jhentai/src/widget/gallery_read_progress_indicator.dart';
 import 'package:flutter_draggable_gridview/flutter_draggable_gridview.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/config/ui_config.dart';
@@ -268,6 +269,7 @@ class GridGallery extends StatelessWidget {
   final bool hasAds;
   final bool hasAi;
   final int? gid;
+  final int? pageCount;
   final SuperResolutionType? superResolutionType;
   final VoidCallback? onTapWidget;
   final VoidCallback? onTapTitle;
@@ -284,6 +286,7 @@ class GridGallery extends StatelessWidget {
     this.hasAds = false,
     this.hasAi = false,
     this.gid,
+    this.pageCount,
     this.superResolutionType,
     this.onTapWidget,
     this.onTapTitle,
@@ -318,8 +321,20 @@ class GridGallery extends StatelessWidget {
           GestureDetector(
             onTap: onTapTitle,
             child: Center(
-                child: Text(title.breakWord,
-                    maxLines: 1, overflow: TextOverflow.ellipsis)),
+                child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (gid != null && pageCount != null)
+                  GalleryReadProgressIndicator(
+                    gid: gid!,
+                    pageCount: pageCount!,
+                    padding: const EdgeInsets.only(right: 6),
+                  ),
+                Flexible(
+                    child: Text(title.breakWord,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+            )),
           ),
         ],
       ),

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -9,7 +10,9 @@ import re
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
+import draft_release
 import release
 
 
@@ -121,23 +124,169 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.package_android()
 
-    def test_push_builds_only_remaining_platforms(self) -> None:
+    def test_only_opted_in_pushes_create_drafts_and_build_every_platform(self) -> None:
         workflow = (release.ROOT / ".github/workflows/build_android_macos_test.yml").read_text(encoding="utf-8")
         self.assertIn("default: windows-linux", workflow)
         self.assertIn("branches:\n      - feature/enhanced", workflow)
-        guard = "    if: github.event_name == 'workflow_dispatch' && inputs.targets == 'all'"
+        guard = ("    if: needs.release_plan.outputs.draft == 'true' || "
+                 "(github.event_name == 'workflow_dispatch' && inputs.targets == 'all')")
         for job in ("android", "apple"):
             section = re.search(rf"^  {job}:\n(.*?)(?=^  \w+:|\Z)", workflow, re.M | re.S)[1]
             self.assertIn(guard + "\n", section)
         for job in ("windows", "linux"):
             section = re.search(rf"^  {job}:\n(.*?)(?=^  \w+:|\Z)", workflow, re.M | re.S)[1]
             self.assertIsNone(re.search(r"^    if:", section, re.M))
-        # Exact guarded expression above: a push or remaining-only dispatch must
-        # never schedule Apple/Android; explicit all-platform dispatch must.
-        for event, targets, expected in (("push", "", False),
-                                         ("workflow_dispatch", "windows-linux", False),
-                                         ("workflow_dispatch", "all", True)):
-            self.assertEqual(event == "workflow_dispatch" and targets == "all", expected)
+        draft_job = workflow.split("\n  release_draft:\n")[1]
+        self.assertIn("needs: [release_plan, android, apple, linux, windows]", draft_job)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/feature/enhanced' "
+                      "&& needs.release_plan.outputs.draft == 'true'", draft_job)
+        self.assertIn("contents: write", draft_job)
+        self.assertNotIn("contents: write", workflow.split("\n  release_draft:\n")[0])
+        self.assertIn("python3 tool/ci/draft_release.py plan", workflow)
+
+    def test_release_push_matches_exact_repo_branch_and_version(self) -> None:
+        version = "8.1.0+343e"
+        subject = f"release: draft v{version}"
+        environment = {
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_REF": release.RELEASE_REF,
+            "GITHUB_REPOSITORY": draft_release.REPOSITORY,
+        }
+        self.assertTrue(draft_release.is_draft_push(environment, subject, version))
+        self.assertFalse(draft_release.is_draft_push(environment, "Fix issue", version))
+        for changes in ({"GITHUB_EVENT_NAME": "workflow_dispatch"}, {"GITHUB_REF": "refs/heads/master"},
+                        {"GITHUB_REPOSITORY": "Other/JHenTai"}):
+            self.assertFalse(draft_release.is_draft_push({**environment, **changes}, subject, version))
+        with self.assertRaisesRegex(ValueError, "checked version"):
+            draft_release.is_draft_push(environment, subject, "8.1.0+342e")
+
+    def test_release_push_requires_exact_commit_and_announcement(self) -> None:
+        version = "8.1.0+343e"
+        subject = f"release: draft v{version}"
+        sha = "1" * 40
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_REF": release.RELEASE_REF,
+            "GITHUB_REPOSITORY": draft_release.REPOSITORY,
+            "GITHUB_SHA": sha,
+        }):
+            root = Path(temp)
+            with patch.object(draft_release.subprocess, "check_output", side_effect=[subject, "2" * 40]):
+                with self.assertRaisesRegex(ValueError, "exact checked-out"):
+                    draft_release.check_request(root, version)
+            with patch.object(draft_release.subprocess, "check_output", side_effect=[subject, sha]):
+                with self.assertRaisesRegex(ValueError, "Missing release announcement"):
+                    draft_release.check_request(root, version)
+            notes = root / "changelog" / f"v{version}.md"
+            notes.parent.mkdir()
+            notes.write_text("Notes", encoding="utf-8")
+            with patch.object(draft_release.subprocess, "check_output", side_effect=[subject, sha]):
+                self.assertEqual(draft_release.check_request(root, version), (notes, sha))
+
+    def _draft_artifacts(self, artifacts: Path, version: str) -> Path:
+        prefix = f"JHenTai-{version}"
+        files = {
+            f"{prefix}-Android": [f"{prefix}-{abi}.apk" for abi in ("armeabi-v7a", "arm64-v8a", "x64")],
+            f"{prefix}-macOS": [f"{prefix}.dmg"],
+            f"{prefix}-iOS": [f"{prefix}-unsigned.ipa"],
+            f"{prefix}-Linux-x64": [f"{prefix}-Linux-x64.deb"],
+            f"{prefix}-Linux-arm64": [f"{prefix}-Linux-arm64.deb"],
+            f"JHenTai_{version}_Windows": ["data/app.so", "flutter_windows.dll", "jhentai.exe"],
+        }
+        for folder, entries in files.items():
+            for entry in entries:
+                path = artifacts / folder / entry
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"build artifact")
+        return artifacts / f"{prefix}-macOS" / f"{prefix}.dmg"
+
+    def test_collects_only_eight_packages_and_windows_zip_contains_app_at_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            version = "8.1.0+343e"
+            artifacts = root / "artifacts"
+            macos = self._draft_artifacts(artifacts, version)
+            (macos.parent / "not-a-package.txt").write_text("do not upload", encoding="utf-8")
+            dest = root / "staging"
+            dest.mkdir()
+            packages = draft_release.collect_assets(artifacts, dest, version)
+            self.assertEqual(len(packages), 8)
+            self.assertNotIn("not-a-package.txt", {path.name for path in packages})
+            with ZipFile(dest / f"JHenTai_{version}_Windows.zip") as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(set(archive.namelist()), {"jhentai.exe", "flutter_windows.dll", "data/app.so"})
+
+    def test_missing_package_or_existing_tag_prevents_release_creation(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            version = "8.1.0+343e"
+            macos = self._draft_artifacts(root / "build/ci-draft-input", version)
+            notes = root / "notes.md"
+            notes.write_text("Notes", encoding="utf-8")
+            with patch.object(draft_release, "ROOT", root), patch.object(draft_release, "draft_metadata", return_value=None), \
+                 patch.object(draft_release.subprocess, "run") as run:
+                with patch.object(draft_release.subprocess, "check_output",
+                                  return_value=json.dumps([{"ref": f"refs/tags/v{version}"}])):
+                    with self.assertRaisesRegex(ValueError, "tag already exists"):
+                        draft_release.create(version, notes, "1" * 40)
+                macos.unlink()
+                with self.assertRaisesRegex(ValueError, "Missing package"):
+                    draft_release.create(version, notes, "1" * 40)
+                run.assert_not_called()
+
+    def test_verify_draft_rejects_public_partial_wrong_commit_or_bad_payload(self) -> None:
+        sha = "1" * 40
+        name = "JHenTai-8.1.0+343e.dmg"
+        digest = "2" * 64
+        assets = [{"name": name, "size": 123, "state": "uploaded", "digest": "sha256:" + digest}]
+        draft = {"draft": True, "published_at": None, "target_commitish": sha, "body": "Notes", "assets": assets}
+        expected = {name: (123, digest)}
+        draft_release.verify_draft(draft, sha, "Notes", expected, verify_bytes=True)
+        for changes in ({"draft": False}, {"target_commitish": "2" * 40},
+                        {"body": "Other notes"}, {"assets": []},
+                        {"assets": [{**assets[0], "digest": "sha256:" + "3" * 64}]}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                draft_release.verify_draft({**draft, **changes}, sha, "Notes", expected, verify_bytes=True)
+
+    def test_create_attaches_verified_packages_only_to_one_draft(self) -> None:
+        sha = "1" * 40
+        version = "8.1.0+343e"
+        metadata = {}
+        refs = []
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._draft_artifacts(root / "build/ci-draft-input", version)
+            notes = root / "notes.md"
+            notes.write_text("Notes", encoding="utf-8")
+
+            def record_draft(args: list[str], *, check: bool) -> None:
+                self.assertTrue(check)
+                self.assertEqual(args[:4], ["gh", "release", "create", f"v{version}"])
+                self.assertEqual(args[args.index("--target") + 1], sha)
+                self.assertIn("--draft", args)
+                self.assertEqual(Path(args[args.index("--notes-file") + 1]), notes)
+                paths = [Path(arg) for arg in args[args.index("--notes-file") + 2 :]]
+                self.assertEqual(len(paths), 9)
+                sums = paths[-1]
+                self.assertEqual(sums.name, "SHA256SUMS")
+                self.assertEqual(len(sums.read_text(encoding="utf-8").splitlines()), 8)
+                metadata.update(
+                    draft=True, published_at=None, target_commitish=sha, body="Notes",
+                    assets=[{"name": path.name, "state": "uploaded", "size": path.stat().st_size,
+                             "digest": "sha256:" + draft_release.sha256(path)} for path in paths],
+                )
+                refs.append({"ref": f"refs/tags/v{version}", "object": {"type": "commit", "sha": sha}})
+
+            with patch.object(draft_release, "ROOT", root), \
+                 patch.object(draft_release, "draft_metadata", side_effect=lambda _: metadata or None), \
+                 patch.object(draft_release.subprocess, "check_output", side_effect=lambda *a, **kw: json.dumps(refs)), \
+                 patch.object(draft_release.subprocess, "run", side_effect=record_draft) as run:
+                draft_release.create(version, notes, sha)
+                draft_release.create(version, notes, sha)
+                refs[0]["object"]["sha"] = "2" * 40
+                with self.assertRaisesRegex(ValueError, "does not verify the target"):
+                    draft_release.create(version, notes, sha)
+                run.assert_called_once()
 
     def test_signing_writes_private_files_and_refuses_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

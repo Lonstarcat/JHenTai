@@ -103,6 +103,7 @@ class zh_CN {
       'connectionTimeoutHint': '建立网络连接超时',
       'receiveDataTimeoutHint': '网络接收数据超时',
       'archiveError': '下载归档错误',
+      'archiveResumeBlocked': '无法安全续传，已保留断点。可继续重试，或选择重新下载。',
       'archiveUnlockTimeout': '归档准备超时，任务已暂停，请稍后重试。',
       'archiveUnlockUnexpectedPage': '无法识别归档响应，任务已暂停，请检查官方归档页面。',
       'archiveUnlockLoginRequired': '登录已失效，请重新登录后重试归档。',

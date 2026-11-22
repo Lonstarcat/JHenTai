@@ -19,16 +19,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-test-${{ github.ref }}
-  cancel-in-progress: true
+  group: "release-test-${{ github.ref }}${{ startsWith(github.event.head_commit.message, 'release: draft v') && '-draft' || '' }}"
+  cancel-in-progress: "${{ !startsWith(github.event.head_commit.message, 'release: draft v') }}"
 
 env:
   FLUTTER_VERSION: 3.44.8
 
 jobs:
+  release_plan:
+    name: Check release request
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      draft: ${{ steps.plan.outputs.draft }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check version and draft intent
+        id: plan
+        run: python3 tool/ci/draft_release.py plan
+
   android:
-    # Android and Apple are built locally for feature-branch pushes.
-    if: github.event_name == 'workflow_dispatch' && inputs.targets == 'all'
+    needs: release_plan
+    if: needs.release_plan.outputs.draft == 'true' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all')
     name: Android v7a / v8a / x64 Release
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -85,7 +100,8 @@ jobs:
           retention-days: 7
 
   apple:
-    if: github.event_name == 'workflow_dispatch' && inputs.targets == 'all'
+    needs: release_plan
+    if: needs.release_plan.outputs.draft == 'true' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all')
     name: ${{ matrix.target }} Release
     runs-on: macos-15
     timeout-minutes: 60
@@ -132,6 +148,7 @@ jobs:
           retention-days: 7
 
   linux:
+    needs: release_plan
     name: Linux ${{ matrix.arch }} Release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -181,6 +198,7 @@ jobs:
           retention-days: 7
 
   windows:
+    needs: release_plan
     name: Windows x64 Release
     runs-on: windows-2022
     timeout-minutes: 45
@@ -235,3 +253,24 @@ jobs:
           path: build/windows/release-package/**
           if-no-files-found: error
           retention-days: 7
+
+  release_draft:
+    name: Assemble complete Release draft
+    needs: [release_plan, android, apple, linux, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/enhanced' && needs.release_plan.outputs.draft == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: JHenTai*${{ needs.release_plan.outputs.version }}*
+          path: build/ci-draft-input
+      - name: Verify packages and create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tool/ci/draft_release.py create

@@ -31,10 +31,10 @@ Android 的 `versionName` 是 `MAJOR.MINOR.PATCH`。按 ABI 拆包时，Flutter 
 
 ## 当前构建与发布流程
 
-Pushing `feature/enhanced` builds **Windows x64 and Linux x64/arm64 only**.
-Android, macOS and iOS packages are built locally from the same source revision.
+A normal push to `feature/enhanced` builds **Windows x64 and Linux x64/arm64 only**.
+Android, macOS and iOS packages can be built locally from the same source revision.
 Manual **Build All Platforms Release** runs default to `targets: windows-linux`;
-choose `targets: all` explicitly to build every platform in Actions.
+choose `targets: all` explicitly to build every platform in Actions without creating a Release.
 All builds use Flutter 3.44.8 stable and the following release formats:
 
 | Target | Artifact |
@@ -59,8 +59,23 @@ after the build, including when compilation fails; no signing files are uploaded
 Artifacts are retained for seven days. Windows uploads the package directory so
 GitHub creates a single downloadable ZIP; other jobs upload only explicit
 APK/DMG/IPA/DEB files. No source snapshots, account databases, credentials, logs
-or caches are included. The workflow uses read-only repository permissions,
-does not create tags or Releases, and does not change the update feed.
+or caches are included. Build jobs use read-only repository permissions.
+
+## 在推送时生成 Release 草稿
+
+1. 用版本工具为同一份源码分配新构建号。提交中加入
+   `changelog/v<version>e.md`，内容即为 Release 的公告正文。
+2. 将该发布提交的标题设为 `release: draft v<version>e`（例如
+   `release: draft v8.1.0+343e`），正常推送到 `origin/feature/enhanced`。
+   标题中的版本必须与 `pubspec.yaml` 和关于页面一致。
+3. 只对该推送构建全部平台。所有构建成功后，工作流收齐同次运行的
+   8 个安装包，将 Windows 应用目录打成单层 ZIP，生成 `SHA256SUMS`，
+   并以该提交为目标创建 Release **草稿**。
+
+仅最后的草稿任务有写入 Release 的权限。缺包、版本标签已被占用、
+草稿指向不同提交或 Release 已公开时会停止；同一提交的完整草稿不会重复创建。
+若上传中途失败导致草稿不完整，检查该草稿后再决定如何处理，不会自动覆盖已有附件。
+工作流不会公开发布、主动推送 Git 标签或修改更新源。
 
 The older `build_publish.yml` remains separate. Its current trigger is a
 `master` push; the legacy tag trigger remains paused. This workflow does not run

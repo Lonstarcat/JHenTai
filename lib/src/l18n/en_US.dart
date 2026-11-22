@@ -103,6 +103,7 @@ class en_US {
       'connectionTimeoutHint': 'Network connect timeout',
       'receiveDataTimeoutHint': 'Network receive data timeout',
       'archiveError': 'Download Archive Error',
+      'archiveResumeBlocked': 'This archive could not resume safely. Progress was kept. Retry or choose Re-Download.',
       'archiveUnlockTimeout': 'Archive preparation timed out. The task has been paused; retry later.',
       'archiveUnlockUnexpectedPage': 'Unrecognized archive response. The task has been paused; check the official archive page.',
       'archiveUnlockLoginRequired': 'Your login has expired. Sign in again before retrying the archive.',

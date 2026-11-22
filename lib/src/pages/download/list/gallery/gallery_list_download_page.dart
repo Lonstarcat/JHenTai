@@ -30,6 +30,7 @@ import '../../mixin/basic/multi_select/multi_select_download_page_state_mixin.da
 import '../../mixin/gallery/gallery_download_page_logic_mixin.dart';
 import '../../mixin/gallery/gallery_download_page_state_mixin.dart';
 import '../../widget/download_page_more_menu.dart';
+import '../../../../widget/gallery_read_progress_indicator.dart';
 import '../widget/download_reorder_view.dart';
 import 'gallery_list_download_page_logic.dart';
 import 'gallery_list_download_page_state.dart';
@@ -521,6 +522,7 @@ class GalleryListDownloadPage extends StatelessWidget
         DownloadStatus downloadStatus = logic.downloadService
             .galleryDownloadInfos[gallery.gid]!.downloadProgress.downloadStatus;
         return GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () {
             downloadStatus == DownloadStatus.paused
                 ? logic.downloadService.resumeDownloadGallery(gallery)
@@ -564,6 +566,11 @@ class GalleryListDownloadPage extends StatelessWidget
                     ),
                   ),
                 const Expanded(child: SizedBox()),
+                GalleryReadProgressIndicator(
+                  gid: gallery.gid,
+                  pageCount: gallery.pageCount,
+                  padding: const EdgeInsets.only(right: 8),
+                ),
                 Text(
                   '${downloadProgress.curCount}/${downloadProgress.totalCount}',
                   style: TextStyle(
@@ -576,8 +583,13 @@ class GalleryListDownloadPage extends StatelessWidget
               SizedBox(
                 height: 3,
                 child: LinearProgressIndicator(
-                  value:
-                      downloadProgress.curCount / downloadProgress.totalCount,
+                  value: downloadProgress.totalCount > 0
+                      ? (downloadProgress.curCount / downloadProgress.totalCount)
+                          .clamp(0.0, 1.0)
+                      : (downloadProgress.downloadStatus ==
+                              DownloadStatus.downloading
+                          ? null
+                          : 0),
                   color: UIConfig.downloadPageProgressIndicatorColor(context),
                 ),
               ).marginOnly(top: 4),

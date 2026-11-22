@@ -160,6 +160,7 @@ class GalleryGridDownloadPage extends StatelessWidget
     return GridGallery(
       key: state.navigationItemKeys[gallery.gid],
       title: gallery.title,
+      pageCount: gallery.pageCount,
       widget: GetBuilder<GalleryGridDownloadPageLogic>(
         global: false,
         init: logic,

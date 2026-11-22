@@ -19,7 +19,7 @@ import '../consts/locale_consts.dart';
 import '../utils/date_util.dart';
 import 'eh_image.dart';
 import 'eh_tag.dart';
-import '../service/read_progress_service.dart';
+import 'gallery_read_progress_indicator.dart';
 
 typedef CardCallback = FutureOr<void> Function(Gallery gallery);
 typedef CardContextMenuCallback = void Function(Gallery gallery, Offset position);
@@ -245,39 +245,9 @@ class EHGalleryListCard extends StatelessWidget {
   }
 
   Widget _buildReadingProgress(BuildContext context) {
-    return GetBuilder<ReadProgressService>(
-      init: Get.find<ReadProgressService>(),
-      id: '${ReadProgressService.readProgressUpdateId}::${gallery.gid}',
-      builder: (_) {
-        return FutureBuilder<int>(
-          future: readProgressService.getReadProgress(gallery.gid),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const SizedBox.shrink();
-            }
-
-            final readIndex = snapshot.data ?? 0;
-
-            double progress = gallery.pageCount != null && gallery.pageCount! > 0 ? ((readIndex + 1) / gallery.pageCount!).clamp(0.0, 1.0) : 0.0;
-
-            // Don't show indicator if no progress
-            if (readIndex == 0.0) {
-              return const SizedBox.shrink();
-            }
-
-            return SizedBox(
-              width: UIConfig.galleryCardReadProgressIndicatorSize,
-              height: UIConfig.galleryCardReadProgressIndicatorSize,
-              child: CircularProgressIndicator(
-                value: progress,
-                strokeWidth: 2,
-                backgroundColor: UIConfig.galleryCardTextColor(context).withValues(alpha: 0.2),
-                valueColor: AlwaysStoppedAnimation<Color>(UIConfig.galleryCardTextColor(context)),
-              ),
-            );
-          },
-        );
-      },
+    return GalleryReadProgressIndicator(
+      gid: gallery.gid,
+      pageCount: gallery.pageCount ?? 0,
     );
   }
 
